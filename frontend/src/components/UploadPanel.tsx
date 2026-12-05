@@ -20,12 +20,14 @@ interface Props {
 export default function UploadPanel({ project, meta, onUploaded }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  const [durationUnavailable, setDurationUnavailable] = useState(false);
   const [title, setTitle] = useState("");
   const [source, setSource] = useState(project.settings.source_language ?? "");
   const [mix, setMix] = useState<MixMode>(project.settings.mix_mode);
   const [minSpk, setMinSpk] = useState("");
   const [maxSpk, setMaxSpk] = useState("");
   const [progress, setProgress] = useState<number | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const abortRef = useRef<(() => void) | null>(null);
@@ -37,6 +39,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
   const choose = (f: File | undefined) => {
     setError(null);
     setDuration(null);
+    setDurationUnavailable(false);
     if (!f) return;
     const ext = f.name.slice(f.name.lastIndexOf(".")).toLowerCase();
     if (!exts.includes(ext)) {
@@ -50,22 +53,34 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
     setFile(f);
     setTitle(f.name.replace(/\.[^.]+$/, ""));
     // Local metadata only (the server re-probes with ffprobe after upload).
-    const url = URL.createObjectURL(f);
-    const v = document.createElement("video");
-    v.preload = "metadata";
-    v.onloadedmetadata = () => {
-      if (Number.isFinite(v.duration)) setDuration(v.duration);
-      URL.revokeObjectURL(url);
-    };
-    v.onerror = () => URL.revokeObjectURL(url);
-    v.src = url;
+    let url: string | undefined;
+    try {
+      const objectUrl = URL.createObjectURL(f);
+      url = objectUrl;
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.onloadedmetadata = () => {
+        if (Number.isFinite(v.duration)) setDuration(v.duration);
+        else setDurationUnavailable(true);
+        URL.revokeObjectURL(objectUrl);
+      };
+      v.onerror = () => {
+        setDurationUnavailable(true);
+        URL.revokeObjectURL(objectUrl);
+      };
+      v.src = objectUrl;
+    } catch {
+      setDurationUnavailable(true);
+      if (url) URL.revokeObjectURL(url);
+    }
   };
 
   const start = async () => {
     if (!file) return;
     setError(null);
     setProgress(0);
-    const handle = videoApi.upload(
+    setRetrying(false);
+    const handle = videoApi.uploadResumable(
       project.project_id,
       file,
       {
@@ -76,6 +91,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
         max_speakers: maxSpk ? Number(maxSpk) : undefined,
       },
       setProgress,
+      setRetrying,
     );
     abortRef.current = handle.abort;
     try {
@@ -86,6 +102,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
     } catch (e) {
       setError(errorText(e));
       setProgress(null);
+      setRetrying(false);
     } finally {
       abortRef.current = null;
     }
@@ -124,7 +141,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
           <div className="file-info">
             <strong>{file.name}</strong>
             <span className="muted">
-              {fmtBytes(file.size)} · {duration !== null ? fmtTime(duration) : "reading duration…"}
+              {fmtBytes(file.size)} · {duration !== null ? fmtTime(duration) : durationUnavailable ? "duration unavailable" : "reading duration…"}
             </span>
           </div>
         ) : (
@@ -180,7 +197,11 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
             <div className="bar-fill" style={{ width: `${Math.round((progress ?? 0) * 100)}%` }} />
           </div>
           <span className="muted small">
-            {progress! < 1 ? `Uploading ${Math.round(progress! * 100)}%` : "Upload complete — validating media…"}
+            {retrying
+              ? "Connection interrupted — resuming upload…"
+              : progress! < 1
+                ? `Uploading ${Math.round(progress! * 100)}%`
+                : "Upload complete — validating media…"}
           </span>
         </div>
       )}

@@ -32,6 +32,7 @@ from backend.app.config import (
 )
 from backend.app.api import router as project_router
 from backend.app.api_v3 import router as v3_router
+from backend.app.api_uploads import router as upload_router
 from backend.app.config import REPO_ROOT
 from backend.app.jobs import JobManager, JobOptionsModel, JobRecord, JobState
 from backend.services.media import FFmpeg, MediaError
@@ -88,6 +89,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Hindi AI Dubbing Platform", version="3.0.0", lifespan=lifespan)
 app.include_router(project_router)
 app.include_router(v3_router)
+app.include_router(upload_router)
 FRONTEND_DIST = REPO_ROOT / "frontend" / "dist"
 
 

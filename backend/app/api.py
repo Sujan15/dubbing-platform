@@ -35,7 +35,7 @@ from backend.app.config import (
 )
 from backend.app.jobs import JobManager, JobOptionsModel, JobRecord, JobState
 from backend.services import drafts as dr
-from backend.services.media import MediaError
+from backend.services.media import MediaError, MediaInfo
 from backend.services.projects import (
     Project,
     ProjectSettings,
@@ -161,6 +161,33 @@ def _options(project: Project, settings, source_language: Optional[str], mix_mod
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, {"configuration_problems": problems})
     return JobOptionsModel(source_language=source_language, mix_mode=mix_mode or project.settings.mix_mode,
                            translation_engine=engine, min_speakers=min_speakers, max_speakers=max_speakers)
+
+
+def _register_video(request: Request, project: Project, video_id: str, original_name: str, dst: Path, size: int,
+                    info: MediaInfo, options: JobOptionsModel, title: Optional[str] = None,
+                    episode_number: Optional[int] = None, job_id: Optional[str] = None) -> "VideoUploadResponse":
+    """Persist a validated project video and submit its analysis job."""
+    s, store, jobs = request.app.state.settings, _store(request), _jobs(request)
+    job_id = job_id or jobs.new_job_id()
+    try:
+        video = store.get_video(project.project_id, video_id)
+    except NotFoundError:
+        ts = now()
+        video = store.add_video(ProjectVideo(
+            video_id=video_id, project_id=project.project_id,
+            title=(title or Path(original_name).stem).strip()[:200],
+            original_filename=original_name, stored_filename=dst.name, size_bytes=size, duration=info.duration,
+            width=info.width, height=info.height, fps=info.fps, episode_number=episode_number,
+            created_at=ts, updated_at=ts))
+    if job_id not in video.job_ids:
+        video = store.attach_job(project.project_id, video_id, job_id)
+    review = project.settings.review_enabled if project.settings.review_enabled is not None else s.project_review_enabled
+    rec = jobs.get(job_id)
+    if rec is None:
+        rec = jobs.submit(dst, original_name, options, job_id, project_id=project.project_id, video_id=video_id,
+                          review_required=review)
+    return VideoUploadResponse(project_id=project.project_id, video_id=video_id, job_id=job_id,
+                               status=rec.state, video=video)
 
 
 # =============================================================================== meta
@@ -323,17 +350,7 @@ async def upload_video(
     except BaseException:
         store.discard_video_slot(project_id, video_id)
         raise
-    ts = now()
-    video = store.add_video(ProjectVideo(
-        video_id=video_id, project_id=project_id, title=(title or Path(original_name).stem).strip()[:200],
-        original_filename=original_name, stored_filename=dst.name, size_bytes=size, duration=info.duration,
-        width=info.width, height=info.height, fps=info.fps, episode_number=episode_number, created_at=ts, updated_at=ts))
-    review = project.settings.review_enabled if project.settings.review_enabled is not None else s.project_review_enabled
-    job_id = jobs.new_job_id()
-    video = store.attach_job(project_id, video_id, job_id)
-    rec = jobs.submit(dst, original_name, options, job_id, project_id=project_id, video_id=video_id,
-                      review_required=review)
-    return VideoUploadResponse(project_id=project_id, video_id=video_id, job_id=job_id, status=rec.state, video=video)
+    return _register_video(request, project, video_id, original_name, dst, size, info, options, title, episode_number)
 
 
 @router.get("/projects/{project_id}/videos", response_model=list[VideoWithJob])

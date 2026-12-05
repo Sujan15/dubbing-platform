@@ -1,4 +1,5 @@
 import { API_BASE, request, upload } from "./client";
+import { uploadResumable } from "./resumableUpload";
 import type {
   ConfirmPreview,
   DefaultVoiceList,
@@ -46,6 +47,7 @@ export interface UploadOptions {
   title?: string;
   source_language?: string;
   mix_mode?: MixMode;
+  translation_engine?: string;
   min_speakers?: number;
   max_speakers?: number;
 }
@@ -60,6 +62,13 @@ export const videoApi = {
     });
     return upload<VideoUploadResponse>(`/projects/${enc(projectId)}/videos`, form, onProgress);
   },
+  uploadResumable: (
+    projectId: string,
+    file: File,
+    opts: UploadOptions,
+    onProgress?: (f: number) => void,
+    onRetrying?: (retrying: boolean) => void,
+  ) => uploadResumable(projectId, file, opts, onProgress, onRetrying),
 };
 
 export const jobApi = {

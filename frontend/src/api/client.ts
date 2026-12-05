@@ -93,6 +93,36 @@ export function upload<T>(path: string, form: FormData, onProgress?: (fraction: 
   return { promise, abort: () => xhr.abort() };
 }
 
+/** Raw-body PUT with byte progress, used for independently retryable upload chunks. */
+export function putBlob<T>(path: string, blob: Blob, onProgress?: (fraction: number) => void): UploadHandle<T> {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<T>((resolve, reject) => {
+    xhr.open("PUT", `${API_BASE}${path}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.responseType = "text";
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let body: unknown = undefined;
+      try {
+        body = xhr.responseText ? JSON.parse(xhr.responseText) : undefined;
+      } catch {
+        body = xhr.responseText;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as T);
+      else {
+        const { message, details } = messageFrom(body, `${xhr.status} ${xhr.statusText}`);
+        reject(new ApiError(xhr.status, message, details));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, "Network error during upload"));
+    xhr.onabort = () => reject(new ApiError(0, "Upload cancelled"));
+    xhr.send(blob);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
 export function errorText(e: unknown): string {
   if (e instanceof ApiError) return e.details.length ? `${e.message}: ${e.details.join("; ")}` : e.message;
   if (e instanceof Error) return e.message;
