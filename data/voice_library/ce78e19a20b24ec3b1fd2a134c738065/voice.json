@@ -1,0 +1,49 @@
+{
+  "voice_id": "ce78e19a20b24ec3b1fd2a134c738065",
+  "voice_name": "Boy — Aarav",
+  "kind": "cast",
+  "engine": "parler",
+  "language": "hi",
+  "gender": "male",
+  "description": "Boy (catalog slot; audition and approve before use)",
+  "catalog_slot": "HIN_BOY_01",
+  "reference_available": false,
+  "reference_transcript": null,
+  "reference_language": "hi",
+  "reference_duration_seconds": 0.0,
+  "reference_speech_seconds": 0.0,
+  "reference_sample_rate": null,
+  "reference_quality": [],
+  "reference_sha256": null,
+  "voice_description_prompt": "Aarav speaks in a high-pitched youthful boy's voice with a light thin timbre, slightly nasal childlike resonance, and quick clear articulation. His delivery is innocent, curious, playful, and energetic, using a lively quick cadence with natural youthful pitch fluctuations. He sounds like a young boy rather than an adult male speaking in a high pitch. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 1,
+  "prompt_versions": [
+    {
+      "version": 1,
+      "prompt": "Aarav speaks in a high-pitched youthful boy's voice with a light thin timbre, slightly nasal childlike resonance, and quick clear articulation. His delivery is innocent, curious, playful, and energetic, using a lively quick cadence with natural youthful pitch fluctuations. He sounds like a young boy rather than an adult male speaking in a high pitch. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.765249Z"
+    }
+  ],
+  "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+  "generation_parameters": {},
+  "seed": null,
+  "model_id": "ai4bharat/indic-parler-tts",
+  "model_revision": null,
+  "supported_language_status": "validated",
+  "license_metadata": {
+    "license": "See the model card of PARLER_MODEL (Apache-2.0 for indic-parler-tts weights; verify)",
+    "commercial_use": null
+  },
+  "quality_benchmark": {},
+  "approved": false,
+  "approved_at": null,
+  "approved_config_hash": null,
+  "approval_note": "",
+  "active": false,
+  "preview": null,
+  "origin": {
+    "catalog": true
+  },
+  "created_at": "2026-12-07T14:31:46.765249Z",
+  "updated_at": "2026-12-07T14:31:46.777729Z"
+}

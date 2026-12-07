@@ -1,0 +1,49 @@
+{
+  "voice_id": "0eafba8ebd1c436c96dc4f4c5565ecc1",
+  "voice_name": "Girl — Ananya",
+  "kind": "cast",
+  "engine": "parler",
+  "language": "hi",
+  "gender": "female",
+  "description": "Girl (catalog slot; audition and approve before use)",
+  "catalog_slot": "HIN_GIRL_01",
+  "reference_available": false,
+  "reference_transcript": null,
+  "reference_language": "hi",
+  "reference_duration_seconds": 0.0,
+  "reference_speech_seconds": 0.0,
+  "reference_sample_rate": null,
+  "reference_quality": [],
+  "reference_sha256": null,
+  "voice_description_prompt": "Ananya speaks in a high-pitched youthful girl's voice with a light sweet airy timbre, rounded melodic resonance, and delicate clear articulation. Her delivery is cheerful, bubbly, innocent, and expressive, using a medium-fast bouncy cadence with playful sing-song pitch variation. She sounds like a young girl rather than an adult female speaking in a high pitch or a boy with a nasal tone. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 1,
+  "prompt_versions": [
+    {
+      "version": 1,
+      "prompt": "Ananya speaks in a high-pitched youthful girl's voice with a light sweet airy timbre, rounded melodic resonance, and delicate clear articulation. Her delivery is cheerful, bubbly, innocent, and expressive, using a medium-fast bouncy cadence with playful sing-song pitch variation. She sounds like a young girl rather than an adult female speaking in a high pitch or a boy with a nasal tone. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.796686Z"
+    }
+  ],
+  "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+  "generation_parameters": {},
+  "seed": null,
+  "model_id": "ai4bharat/indic-parler-tts",
+  "model_revision": null,
+  "supported_language_status": "validated",
+  "license_metadata": {
+    "license": "See the model card of PARLER_MODEL (Apache-2.0 for indic-parler-tts weights; verify)",
+    "commercial_use": null
+  },
+  "quality_benchmark": {},
+  "approved": false,
+  "approved_at": null,
+  "approved_config_hash": null,
+  "approval_note": "",
+  "active": false,
+  "preview": null,
+  "origin": {
+    "catalog": true
+  },
+  "created_at": "2026-12-07T14:31:46.796686Z",
+  "updated_at": "2026-12-07T14:31:46.807648Z"
+}

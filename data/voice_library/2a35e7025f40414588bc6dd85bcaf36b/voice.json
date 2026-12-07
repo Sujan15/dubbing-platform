@@ -1,0 +1,49 @@
+{
+  "voice_id": "2a35e7025f40414588bc6dd85bcaf36b",
+  "voice_name": "Supporting Female 2 — Kavita",
+  "kind": "cast",
+  "engine": "parler",
+  "language": "hi",
+  "gender": "female",
+  "description": "Supporting Female 2 (catalog slot; audition and approve before use)",
+  "catalog_slot": "HIN_FEMALE_SUPPORT_02",
+  "reference_available": false,
+  "reference_transcript": null,
+  "reference_language": "hi",
+  "reference_duration_seconds": 0.0,
+  "reference_speech_seconds": 0.0,
+  "reference_sample_rate": null,
+  "reference_quality": [],
+  "reference_sha256": null,
+  "voice_description_prompt": "Kavita speaks in a soft mid-low feminine voice with airy breathiness, smooth gentle resonance, and delicate vocal texture. Her delivery is soothing, tender, empathetic, and emotionally warm, using a slow flowing cadence with soft articulation and subtle emotional inflection. She sounds comforting and calm rather than bright, sharp, assertive, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 1,
+  "prompt_versions": [
+    {
+      "version": 1,
+      "prompt": "Kavita speaks in a soft mid-low feminine voice with airy breathiness, smooth gentle resonance, and delicate vocal texture. Her delivery is soothing, tender, empathetic, and emotionally warm, using a slow flowing cadence with soft articulation and subtle emotional inflection. She sounds comforting and calm rather than bright, sharp, assertive, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.736325Z"
+    }
+  ],
+  "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+  "generation_parameters": {},
+  "seed": null,
+  "model_id": "ai4bharat/indic-parler-tts",
+  "model_revision": null,
+  "supported_language_status": "validated",
+  "license_metadata": {
+    "license": "See the model card of PARLER_MODEL (Apache-2.0 for indic-parler-tts weights; verify)",
+    "commercial_use": null
+  },
+  "quality_benchmark": {},
+  "approved": false,
+  "approved_at": null,
+  "approved_config_hash": null,
+  "approval_note": "",
+  "active": false,
+  "preview": null,
+  "origin": {
+    "catalog": true
+  },
+  "created_at": "2026-12-07T14:31:46.736325Z",
+  "updated_at": "2026-12-07T14:31:46.746298Z"
+}

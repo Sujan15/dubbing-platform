@@ -1,0 +1,49 @@
+{
+  "voice_id": "93e99b3dc1054f8cbba5742d111a17b6",
+  "voice_name": "Villain Female — Maya",
+  "kind": "cast",
+  "engine": "parler",
+  "language": "hi",
+  "gender": "female",
+  "description": "Villain Female (catalog slot; audition and approve before use)",
+  "catalog_slot": "HIN_FEMALE_VILLAIN_01",
+  "reference_available": false,
+  "reference_transcript": null,
+  "reference_language": "hi",
+  "reference_duration_seconds": 0.0,
+  "reference_speech_seconds": 0.0,
+  "reference_sample_rate": null,
+  "reference_quality": [],
+  "reference_sha256": null,
+  "voice_description_prompt": "Maya speaks in a low-mid feminine voice with dark contralto-like resonance, a husky slightly raspy timbre, and sharp cutting articulation. Her delivery is cold, arrogant, dominant, and subtly threatening, with a slow deliberate cadence and controlled dramatic pauses. She sounds mature, powerful, and intimidating rather than sweet, breathy, or masculine. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 1,
+  "prompt_versions": [
+    {
+      "version": 1,
+      "prompt": "Maya speaks in a low-mid feminine voice with dark contralto-like resonance, a husky slightly raspy timbre, and sharp cutting articulation. Her delivery is cold, arrogant, dominant, and subtly threatening, with a slow deliberate cadence and controlled dramatic pauses. She sounds mature, powerful, and intimidating rather than sweet, breathy, or masculine. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.679746Z"
+    }
+  ],
+  "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+  "generation_parameters": {},
+  "seed": null,
+  "model_id": "ai4bharat/indic-parler-tts",
+  "model_revision": null,
+  "supported_language_status": "validated",
+  "license_metadata": {
+    "license": "See the model card of PARLER_MODEL (Apache-2.0 for indic-parler-tts weights; verify)",
+    "commercial_use": null
+  },
+  "quality_benchmark": {},
+  "approved": false,
+  "approved_at": null,
+  "approved_config_hash": null,
+  "approval_note": "",
+  "active": false,
+  "preview": null,
+  "origin": {
+    "catalog": true
+  },
+  "created_at": "2026-12-07T14:31:46.679746Z",
+  "updated_at": "2026-12-07T14:31:46.691711Z"
+}
