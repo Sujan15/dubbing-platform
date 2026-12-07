@@ -15,13 +15,18 @@
   "reference_sample_rate": null,
   "reference_quality": [],
   "reference_sha256": null,
-  "voice_description_prompt": "Rohit speaks at a moderate pace with a neutral, conversational male pitch and a slightly monotone, steady delivery. The recording is very clear audio, close-sounding, with no background noise.",
-  "prompt_version": 1,
+  "voice_description_prompt": "Rohit speaks in a relaxed medium-pitched masculine voice with a lightly breathy, soft-edged timbre, modest resonance, and loose natural articulation. His delivery is casual, understated, easygoing, and conversational, with a relaxed medium-slow cadence and subtle pitch variation. He sounds approachable and slightly laid-back rather than heroic, forceful, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 2,
   "prompt_versions": [
     {
       "version": 1,
       "prompt": "Rohit speaks at a moderate pace with a neutral, conversational male pitch and a slightly monotone, steady delivery. The recording is very clear audio, close-sounding, with no background noise.",
       "created_at": "2026-11-17T09:40:50.235719Z"
+    },
+    {
+      "version": 2,
+      "prompt": "Rohit speaks in a relaxed medium-pitched masculine voice with a lightly breathy, soft-edged timbre, modest resonance, and loose natural articulation. His delivery is casual, understated, easygoing, and conversational, with a relaxed medium-slow cadence and subtle pitch variation. He sounds approachable and slightly laid-back rather than heroic, forceful, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.667640Z"
     }
   ],
   "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
@@ -35,10 +40,10 @@
     "commercial_use": null
   },
   "quality_benchmark": {},
-  "approved": true,
+  "approved": false,
   "approved_at": "2026-11-17T12:32:32.223962Z",
   "approved_config_hash": "5560135c259bb52a",
-  "approval_note": "Real Parler Hindi audition verified: non-empty WAV, 0.98s at 44100 Hz, RMS 0.0819, peak 0.4625; no clipping or reported audition problems.",
+  "approval_note": "Configuration changed after approval; audition and approve again.",
   "active": true,
   "preview": {
     "text": "नमस्ते दुनिया",
@@ -57,5 +62,5 @@
     "catalog": true
   },
   "created_at": "2026-11-17T09:40:50.235719Z",
-  "updated_at": "2026-11-17T12:32:32.223962Z"
+  "updated_at": "2026-12-07T14:31:46.667640Z"
 }

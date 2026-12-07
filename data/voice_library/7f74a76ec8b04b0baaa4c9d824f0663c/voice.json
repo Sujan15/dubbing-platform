@@ -15,13 +15,18 @@
   "reference_sample_rate": null,
   "reference_quality": [],
   "reference_sha256": null,
-  "voice_description_prompt": "Divya speaks with a warm, slightly high-pitched female voice and an expressive, engaging tone at a moderate pace. The recording is very clear audio, close-sounding, and captured in a studio environment with no background noise.",
-  "prompt_version": 1,
+  "voice_description_prompt": "Divya speaks in a bright high-mid feminine voice with clear forward resonance, a smooth lightly melodic timbre, and lively articulation. Her delivery is youthful, confident, emotionally expressive, and vibrant, using a fluid medium-fast cadence with natural melodic variation. Her voice sounds elegant and energetic rather than breathy or childish. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 2,
   "prompt_versions": [
     {
       "version": 1,
       "prompt": "Divya speaks with a warm, slightly high-pitched female voice and an expressive, engaging tone at a moderate pace. The recording is very clear audio, close-sounding, and captured in a studio environment with no background noise.",
       "created_at": "2026-11-17T09:40:50.145447Z"
+    },
+    {
+      "version": 2,
+      "prompt": "Divya speaks in a bright high-mid feminine voice with clear forward resonance, a smooth lightly melodic timbre, and lively articulation. Her delivery is youthful, confident, emotionally expressive, and vibrant, using a fluid medium-fast cadence with natural melodic variation. Her voice sounds elegant and energetic rather than breathy or childish. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.627502Z"
     }
   ],
   "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
@@ -35,10 +40,10 @@
     "commercial_use": null
   },
   "quality_benchmark": {},
-  "approved": true,
+  "approved": false,
   "approved_at": "2026-11-17T12:30:06.946471Z",
   "approved_config_hash": "d2b518a09431dfaa",
-  "approval_note": "Real Parler Hindi audition verified: non-empty WAV, 0.84s at 44100 Hz, RMS 0.0447, peak 0.2172; no clipping or reported audition problems.",
+  "approval_note": "Configuration changed after approval; audition and approve again.",
   "active": true,
   "preview": {
     "text": "नमस्ते दुनिया",
@@ -57,5 +62,5 @@
     "catalog": true
   },
   "created_at": "2026-11-17T09:40:50.145447Z",
-  "updated_at": "2026-11-17T12:30:06.946471Z"
+  "updated_at": "2026-12-07T14:31:46.628498Z"
 }

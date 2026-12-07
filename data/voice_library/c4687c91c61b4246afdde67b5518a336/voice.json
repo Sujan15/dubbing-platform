@@ -15,13 +15,18 @@
   "reference_sample_rate": null,
   "reference_quality": [],
   "reference_sha256": null,
-  "voice_description_prompt": "Rani speaks with a natural female pitch and a calm, conversational, slightly expressive tone at a normal pace. The recording is of very high quality, very clear audio, and close-sounding with no background noise.",
-  "prompt_version": 1,
+  "voice_description_prompt": "Rani speaks in a mature mid-low feminine voice with a slightly dry, firm timbre, crisp consonants, and a grounded natural resonance. Her delivery is practical, direct, composed, and matter-of-fact, using a slightly brisk conversational cadence with minimal melodic variation. She sounds mature and realistic rather than sweet, breathy, or dramatic. The recording is clean, close-miked, studio-quality, with no background noise.",
+  "prompt_version": 2,
   "prompt_versions": [
     {
       "version": 1,
       "prompt": "Rani speaks with a natural female pitch and a calm, conversational, slightly expressive tone at a normal pace. The recording is of very high quality, very clear audio, and close-sounding with no background noise.",
       "created_at": "2026-11-17T09:40:50.205799Z"
+    },
+    {
+      "version": 2,
+      "prompt": "Rani speaks in a mature mid-low feminine voice with a slightly dry, firm timbre, crisp consonants, and a grounded natural resonance. Her delivery is practical, direct, composed, and matter-of-fact, using a slightly brisk conversational cadence with minimal melodic variation. She sounds mature and realistic rather than sweet, breathy, or dramatic. The recording is clean, close-miked, studio-quality, with no background noise.",
+      "created_at": "2026-12-07T14:31:46.654085Z"
     }
   ],
   "sample_text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
@@ -35,10 +40,10 @@
     "commercial_use": null
   },
   "quality_benchmark": {},
-  "approved": true,
+  "approved": false,
   "approved_at": "2026-11-17T12:31:42.134056Z",
   "approved_config_hash": "1ba2606b9ff49b06",
-  "approval_note": "Real Parler Hindi audition verified: non-empty WAV, 0.87s at 44100 Hz, RMS 0.1691, peak 0.8298; no clipping or reported audition problems.",
+  "approval_note": "Configuration changed after approval; audition and approve again.",
   "active": true,
   "preview": {
     "text": "नमस्ते दुनिया",
@@ -57,5 +62,5 @@
     "catalog": true
   },
   "created_at": "2026-11-17T09:40:50.205799Z",
-  "updated_at": "2026-11-17T12:31:42.134056Z"
+  "updated_at": "2026-12-07T14:31:46.654085Z"
 }

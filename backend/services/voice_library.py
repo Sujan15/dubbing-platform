@@ -62,35 +62,70 @@ CATALOG_SLOTS: list[dict] = [
         "voice_name": "Hero — Rohit",
         "gender": "male",
         "description": "Hero",
-        "prompt": "Rohit speaks with a balanced, confident male pitch and a natural, expressive tone at a moderate pace. The recording is of very high quality, sounding very clear and close up with almost no background noise.",
+        "prompt": "Rohit speaks in a rich, resonant medium-low masculine voice with strong chest resonance, a full rounded timbre, and firm, clearly articulated consonants. His delivery is heroic, charismatic, self-assured, and emotionally powerful, with a controlled medium-slow cadence and confident sentence endings. He sounds bold and commanding without shouting. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
     {
         "slot": "HIN_FEMALE_HEROINE_01",
         "voice_name": "Heroine — Divya",
         "gender": "female",
         "description": "Heroine",
-        "prompt": "Divya speaks with a warm, slightly high-pitched female voice and an expressive, engaging tone at a moderate pace. The recording is very clear audio, close-sounding, and captured in a studio environment with no background noise.",
+        "prompt": "Divya speaks in a bright high-mid feminine voice with clear forward resonance, a smooth lightly melodic timbre, and lively articulation. Her delivery is youthful, confident, emotionally expressive, and vibrant, using a fluid medium-fast cadence with natural melodic variation. Her voice sounds elegant and energetic rather than breathy or childish. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
     {
         "slot": "HIN_MALE_VILLAIN_01",
         "voice_name": "Villain — Aman",
         "gender": "male",
         "description": "Villain",
-        "prompt": "Aman's deep, low-pitched male voice delivers speech with an intense, slightly slower, and authoritative tone. The recording is very clear audio, close-sounding, with no background noise.",
+        "prompt": "Aman speaks in a very low-pitched, bass-heavy masculine voice with a coarse gravelly texture, dark resonance, and slightly rough vocal edges. His delivery is cold, menacing, intimidating, and calculating, with a slow deliberate cadence, controlled pauses, and heavy sentence endings. He sounds dangerous and dominant without excessive theatrical shouting. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
     {
         "slot": "HIN_FEMALE_SUPPORT_01",
         "voice_name": "Supporting Female — Rani",
         "gender": "female",
         "description": "Supporting Female",
-        "prompt": "Rani speaks with a natural female pitch and a calm, conversational, slightly expressive tone at a normal pace. The recording is of very high quality, very clear audio, and close-sounding with no background noise.",
+        "prompt": "Rani speaks in a mature mid-low feminine voice with a slightly dry, firm timbre, crisp consonants, and a grounded natural resonance. Her delivery is practical, direct, composed, and matter-of-fact, using a slightly brisk conversational cadence with minimal melodic variation. She sounds mature and realistic rather than sweet, breathy, or dramatic. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
     {
         "slot": "HIN_MALE_SUPPORT_01",
         "voice_name": "Supporting Male — Rohit",
         "gender": "male",
         "description": "Supporting Male",
-        "prompt": "Rohit speaks at a moderate pace with a neutral, conversational male pitch and a slightly monotone, steady delivery. The recording is very clear audio, close-sounding, with no background noise.",
+        "prompt": "Rohit speaks in a relaxed medium-pitched masculine voice with a lightly breathy, soft-edged timbre, modest resonance, and loose natural articulation. His delivery is casual, understated, easygoing, and conversational, with a relaxed medium-slow cadence and subtle pitch variation. He sounds approachable and slightly laid-back rather than heroic, forceful, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+    },
+    {
+        "slot": "HIN_FEMALE_VILLAIN_01",
+        "voice_name": "Villain Female — Maya",
+        "gender": "female",
+        "description": "Villain Female",
+        "prompt": "Maya speaks in a low-mid feminine voice with dark contralto-like resonance, a husky slightly raspy timbre, and sharp cutting articulation. Her delivery is cold, arrogant, dominant, and subtly threatening, with a slow deliberate cadence and controlled dramatic pauses. She sounds mature, powerful, and intimidating rather than sweet, breathy, or masculine. The recording is clean, close-miked, studio-quality, with no background noise.",
+    },
+    {
+        "slot": "HIN_MALE_SUPPORT_02",
+        "voice_name": "Supporting Male 2 — Vikram",
+        "gender": "male",
+        "description": "Supporting Male 2",
+        "prompt": "Vikram speaks in a medium-high masculine voice with bright slightly nasal resonance, a light agile timbre, and animated crisp articulation. His delivery is lively, talkative, expressive, and enthusiastic, using a fast rhythmic conversational cadence with frequent natural pitch movement. He sounds energetic and socially animated rather than deep, authoritative, relaxed, or monotonous. The recording is clean, close-miked, studio-quality, with no background noise.",
+    },
+    {
+        "slot": "HIN_FEMALE_SUPPORT_02",
+        "voice_name": "Supporting Female 2 — Kavita",
+        "gender": "female",
+        "description": "Supporting Female 2",
+        "prompt": "Kavita speaks in a soft mid-low feminine voice with airy breathiness, smooth gentle resonance, and delicate vocal texture. Her delivery is soothing, tender, empathetic, and emotionally warm, using a slow flowing cadence with soft articulation and subtle emotional inflection. She sounds comforting and calm rather than bright, sharp, assertive, or energetic. The recording is clean, close-miked, studio-quality, with no background noise.",
+    },
+    {
+        "slot": "HIN_BOY_01",
+        "voice_name": "Boy — Aarav",
+        "gender": "male",
+        "description": "Boy",
+        "prompt": "Aarav speaks in a high-pitched youthful boy's voice with a light thin timbre, slightly nasal childlike resonance, and quick clear articulation. His delivery is innocent, curious, playful, and energetic, using a lively quick cadence with natural youthful pitch fluctuations. He sounds like a young boy rather than an adult male speaking in a high pitch. The recording is clean, close-miked, studio-quality, with no background noise.",
+    },
+    {
+        "slot": "HIN_GIRL_01",
+        "voice_name": "Girl — Ananya",
+        "gender": "female",
+        "description": "Girl",
+        "prompt": "Ananya speaks in a high-pitched youthful girl's voice with a light sweet airy timbre, rounded melodic resonance, and delicate clear articulation. Her delivery is cheerful, bubbly, innocent, and expressive, using a medium-fast bouncy cadence with playful sing-song pitch variation. She sounds like a young girl rather than an adult female speaking in a high pitch or a boy with a nasal tone. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
 ]
 DEFAULT_AUDITION_TEXT = "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।"
@@ -378,6 +413,7 @@ class VoiceLibrary:
                     "voice_name": slot["voice_name"],
                     "description": slot["description"] + " (catalog slot; audition and approve before use)",
                     "voice_description_prompt": slot["prompt"],
+                    "supported_language_status": "validated",
                 }
                 if any(getattr(current, key) != value for key, value in changes.items()):
                     updated.append(self.update(current.voice_id, **changes))
@@ -386,7 +422,7 @@ class VoiceLibrary:
                             description=slot["description"] + " (catalog slot; audition and approve before use)",
                             voice_description_prompt=slot["prompt"], catalog_slot=slot["slot"],
                             origin={"catalog": True})
-            created.append(self.update(v.voice_id, active=False))
+            created.append(self.update(v.voice_id, active=False, supported_language_status="validated"))
         return created, updated
 
     # ------------------------------------------------------------------ audition / approval

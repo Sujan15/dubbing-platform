@@ -179,7 +179,7 @@ def test_voice_library_cast_preset_audition_and_approval_gate(client, fake_engin
     assert engine_defaults["default_clone_engine"] == "indicf5"
 
     r = client.post("/api/v1/voice-library/catalog/seed")
-    assert r.status_code == 201 and len(r.json()["created"]) == 5
+    assert r.status_code == 201 and len(r.json()["created"]) == 10
     slots = client.get("/api/v1/voice-library", params={"engine": "parler"}).json()["voices"]
     by_slot = {v["catalog_slot"]: v for v in slots}
     assert set(by_slot) == {
@@ -188,29 +188,78 @@ def test_voice_library_cast_preset_audition_and_approval_gate(client, fake_engin
         "HIN_MALE_VILLAIN_01",
         "HIN_FEMALE_SUPPORT_01",
         "HIN_MALE_SUPPORT_01",
+        "HIN_FEMALE_VILLAIN_01",
+        "HIN_MALE_SUPPORT_02",
+        "HIN_FEMALE_SUPPORT_02",
+        "HIN_BOY_01",
+        "HIN_GIRL_01",
     }
     assert all(not v["approved"] and not v["active"] and not v["selectable"] for v in slots)
     expected_prompts = {
         "HIN_MALE_HERO_01": (
-            "Rohit speaks with a balanced, confident male pitch and a natural, expressive tone at a moderate pace. "
-            "The recording is of very high quality, sounding very clear and close up with almost no background noise."
+            "Rohit speaks in a rich, resonant medium-low masculine voice with strong chest resonance, a full rounded "
+            "timbre, and firm, clearly articulated consonants. His delivery is heroic, charismatic, self-assured, and "
+            "emotionally powerful, with a controlled medium-slow cadence and confident sentence endings. He sounds bold "
+            "and commanding without shouting. The recording is clean, close-miked, studio-quality, with no background noise."
         ),
         "HIN_FEMALE_HEROINE_01": (
-            "Divya speaks with a warm, slightly high-pitched female voice and an expressive, engaging tone at a "
-            "moderate pace. The recording is very clear audio, close-sounding, and captured in a studio environment "
-            "with no background noise."
+            "Divya speaks in a bright high-mid feminine voice with clear forward resonance, a smooth lightly melodic "
+            "timbre, and lively articulation. Her delivery is youthful, confident, emotionally expressive, and vibrant, "
+            "using a fluid medium-fast cadence with natural melodic variation. Her voice sounds elegant and energetic "
+            "rather than breathy or childish. The recording is clean, close-miked, studio-quality, with no background noise."
         ),
         "HIN_MALE_VILLAIN_01": (
-            "Aman's deep, low-pitched male voice delivers speech with an intense, slightly slower, and authoritative "
-            "tone. The recording is very clear audio, close-sounding, with no background noise."
+            "Aman speaks in a very low-pitched, bass-heavy masculine voice with a coarse gravelly texture, dark resonance, "
+            "and slightly rough vocal edges. His delivery is cold, menacing, intimidating, and calculating, with a slow "
+            "deliberate cadence, controlled pauses, and heavy sentence endings. He sounds dangerous and dominant without "
+            "excessive theatrical shouting. The recording is clean, close-miked, studio-quality, with no background noise."
         ),
         "HIN_FEMALE_SUPPORT_01": (
-            "Rani speaks with a natural female pitch and a calm, conversational, slightly expressive tone at a normal "
-            "pace. The recording is of very high quality, very clear audio, and close-sounding with no background noise."
+            "Rani speaks in a mature mid-low feminine voice with a slightly dry, firm timbre, crisp consonants, and a "
+            "grounded natural resonance. Her delivery is practical, direct, composed, and matter-of-fact, using a slightly "
+            "brisk conversational cadence with minimal melodic variation. She sounds mature and realistic rather than "
+            "sweet, breathy, or dramatic. The recording is clean, close-miked, studio-quality, with no background noise."
         ),
         "HIN_MALE_SUPPORT_01": (
-            "Rohit speaks at a moderate pace with a neutral, conversational male pitch and a slightly monotone, steady "
-            "delivery. The recording is very clear audio, close-sounding, with no background noise."
+            "Rohit speaks in a relaxed medium-pitched masculine voice with a lightly breathy, soft-edged timbre, modest "
+            "resonance, and loose natural articulation. His delivery is casual, understated, easygoing, and conversational, "
+            "with a relaxed medium-slow cadence and subtle pitch variation. He sounds approachable and slightly laid-back "
+            "rather than heroic, forceful, or energetic. The recording is clean, close-miked, studio-quality, with no "
+            "background noise."
+        ),
+        "HIN_FEMALE_VILLAIN_01": (
+            "Maya speaks in a low-mid feminine voice with dark contralto-like resonance, a husky slightly raspy timbre, "
+            "and sharp cutting articulation. Her delivery is cold, arrogant, dominant, and subtly threatening, with a slow "
+            "deliberate cadence and controlled dramatic pauses. She sounds mature, powerful, and intimidating rather than "
+            "sweet, breathy, or masculine. The recording is clean, close-miked, studio-quality, with no background noise."
+        ),
+        "HIN_MALE_SUPPORT_02": (
+            "Vikram speaks in a medium-high masculine voice with bright slightly nasal resonance, a light agile timbre, "
+            "and animated crisp articulation. His delivery is lively, talkative, expressive, and enthusiastic, using a "
+            "fast rhythmic conversational cadence with frequent natural pitch movement. He sounds energetic and socially "
+            "animated rather than deep, authoritative, relaxed, or monotonous. The recording is clean, close-miked, "
+            "studio-quality, with no background noise."
+        ),
+        "HIN_FEMALE_SUPPORT_02": (
+            "Kavita speaks in a soft mid-low feminine voice with airy breathiness, smooth gentle resonance, and delicate "
+            "vocal texture. Her delivery is soothing, tender, empathetic, and emotionally warm, using a slow flowing "
+            "cadence with soft articulation and subtle emotional inflection. She sounds comforting and calm rather than "
+            "bright, sharp, assertive, or energetic. The recording is clean, close-miked, studio-quality, with no "
+            "background noise."
+        ),
+        "HIN_BOY_01": (
+            "Aarav speaks in a high-pitched youthful boy's voice with a light thin timbre, slightly nasal childlike "
+            "resonance, and quick clear articulation. His delivery is innocent, curious, playful, and energetic, using a "
+            "lively quick cadence with natural youthful pitch fluctuations. He sounds like a young boy rather than an "
+            "adult male speaking in a high pitch. The recording is clean, close-miked, studio-quality, with no "
+            "background noise."
+        ),
+        "HIN_GIRL_01": (
+            "Ananya speaks in a high-pitched youthful girl's voice with a light sweet airy timbre, rounded melodic "
+            "resonance, and delicate clear articulation. Her delivery is cheerful, bubbly, innocent, and expressive, "
+            "using a medium-fast bouncy cadence with playful sing-song pitch variation. She sounds like a young girl "
+            "rather than an adult female speaking in a high pitch or a boy with a nasal tone. The recording is clean, "
+            "close-miked, studio-quality, with no background noise."
         ),
     }
     assert {v["catalog_slot"]: v["voice_description_prompt"] for v in slots} == expected_prompts
@@ -220,9 +269,37 @@ def test_voice_library_cast_preset_audition_and_approval_gate(client, fake_engin
         "HIN_MALE_VILLAIN_01": "Villain — Aman",
         "HIN_FEMALE_SUPPORT_01": "Supporting Female — Rani",
         "HIN_MALE_SUPPORT_01": "Supporting Male — Rohit",
+        "HIN_FEMALE_VILLAIN_01": "Villain Female — Maya",
+        "HIN_MALE_SUPPORT_02": "Supporting Male 2 — Vikram",
+        "HIN_FEMALE_SUPPORT_02": "Supporting Female 2 — Kavita",
+        "HIN_BOY_01": "Boy — Aarav",
+        "HIN_GIRL_01": "Girl — Ananya",
     }
-    assert len({v["voice_id"] for v in slots}) == 5
+    assert {v["catalog_slot"]: v["gender"] for v in slots} == {
+        "HIN_MALE_HERO_01": "male",
+        "HIN_FEMALE_HEROINE_01": "female",
+        "HIN_MALE_VILLAIN_01": "male",
+        "HIN_FEMALE_SUPPORT_01": "female",
+        "HIN_MALE_SUPPORT_01": "male",
+        "HIN_FEMALE_VILLAIN_01": "female",
+        "HIN_MALE_SUPPORT_02": "male",
+        "HIN_FEMALE_SUPPORT_02": "female",
+        "HIN_BOY_01": "male",
+        "HIN_GIRL_01": "female",
+    }
+    assert len({v["voice_id"] for v in slots}) == 10
+    assert len({v["catalog_slot"] for v in slots}) == 10
     assert all(v["prompt_version"] == 1 for v in slots)
+    assert all(v["kind"] == "cast" for v in slots)
+    assert all(v["engine"] == "parler" for v in slots)
+    assert all(v["language"] == "hi" for v in slots)
+    assert all(v["model_id"] == "ai4bharat/indic-parler-tts" for v in slots)
+    assert all(v["supported_language_status"] == "validated" for v in slots)
+    assert all(v["reference_available"] is False for v in slots)
+    assert all(v["reference_transcript"] is None for v in slots)
+    assert all(v["origin"] == {"catalog": True} for v in slots)
+    assert all(len(v["prompt_versions"]) == 1 for v in slots)
+    assert all(v["prompt_versions"][0]["version"] == 1 for v in slots)
     reseed = client.post("/api/v1/voice-library/catalog/seed").json()
     assert reseed["created"] == [] and reseed["updated"] == []
     reseeded_slots = client.get("/api/v1/voice-library", params={"engine": "parler"}).json()["voices"]
@@ -299,9 +376,12 @@ def test_catalog_seed_refreshes_existing_slot_without_replacing_its_id(client):
     updated = refreshed["updated"][0]
     assert updated["voice_id"] == hero["voice_id"]
     assert updated["prompt_version"] == 3
+    assert not updated["approved"] and not updated["selectable"]
     assert updated["voice_description_prompt"] == (
-        "Rohit speaks with a balanced, confident male pitch and a natural, expressive tone at a moderate pace. "
-        "The recording is of very high quality, sounding very clear and close up with almost no background noise."
+        "Rohit speaks in a rich, resonant medium-low masculine voice with strong chest resonance, a full rounded "
+        "timbre, and firm, clearly articulated consonants. His delivery is heroic, charismatic, self-assured, and "
+        "emotionally powerful, with a controlled medium-slow cadence and confident sentence endings. He sounds bold "
+        "and commanding without shouting. The recording is clean, close-miked, studio-quality, with no background noise."
     )
 
 
