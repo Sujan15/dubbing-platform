@@ -35,15 +35,27 @@
     "commercial_use": null
   },
   "quality_benchmark": {},
-  "approved": false,
-  "approved_at": null,
-  "approved_config_hash": null,
+  "approved": true,
+  "approved_at": "2026-12-08T04:26:14.930063Z",
+  "approved_config_hash": "2821f72ed7ae94b2",
   "approval_note": "",
-  "active": false,
-  "preview": null,
+  "active": true,
+  "preview": {
+    "text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+    "generated_at": "2026-12-08T04:10:28.202739Z",
+    "config_hash": "2821f72ed7ae94b2",
+    "prompt_version": 1,
+    "artifact_name": "auditions/4ae648c543df48d7858501fb0f14d3e3.wav",
+    "engine": "parler",
+    "model_id": "ai4bharat/indic-parler-tts",
+    "model_revision": null,
+    "duration_seconds": 5.956,
+    "run_id": "4ae648c543df48d7858501fb0f14d3e3",
+    "problems": []
+  },
   "origin": {
     "catalog": true
   },
   "created_at": "2026-12-07T14:31:46.679746Z",
-  "updated_at": "2026-12-07T14:31:46.691711Z"
+  "updated_at": "2026-12-08T04:26:14.930063Z"
 }

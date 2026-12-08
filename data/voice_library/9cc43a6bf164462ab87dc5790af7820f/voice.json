@@ -40,27 +40,27 @@
     "commercial_use": null
   },
   "quality_benchmark": {},
-  "approved": false,
-  "approved_at": "2026-11-17T12:28:31.836246Z",
-  "approved_config_hash": "cffc08bb627ca97c",
-  "approval_note": "Configuration changed after approval; audition and approve again.",
+  "approved": true,
+  "approved_at": "2026-12-08T04:42:56.523826Z",
+  "approved_config_hash": "095648de178a7656",
+  "approval_note": "",
   "active": true,
   "preview": {
-    "text": "नमस्ते दुनिया",
-    "generated_at": "2026-11-17T12:27:22.108362Z",
-    "config_hash": "cffc08bb627ca97c",
-    "prompt_version": 1,
-    "artifact_name": "auditions/092792df51934d40bbe7f42509372054.wav",
+    "text": "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।",
+    "generated_at": "2026-12-08T04:36:00.169818Z",
+    "config_hash": "095648de178a7656",
+    "prompt_version": 2,
+    "artifact_name": "auditions/2cbe6a3699314b1cb4f8e2a5e9ecb8a3.wav",
     "engine": "parler",
     "model_id": "ai4bharat/indic-parler-tts",
     "model_revision": null,
-    "duration_seconds": 1.03,
-    "run_id": "092792df51934d40bbe7f42509372054",
+    "duration_seconds": 5.45,
+    "run_id": "2cbe6a3699314b1cb4f8e2a5e9ecb8a3",
     "problems": []
   },
   "origin": {
     "catalog": true
   },
   "created_at": "2026-11-17T09:40:50.107551Z",
-  "updated_at": "2026-12-07T14:31:46.614535Z"
+  "updated_at": "2026-12-08T04:42:56.523826Z"
 }
