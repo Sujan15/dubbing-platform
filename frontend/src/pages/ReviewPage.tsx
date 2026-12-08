@@ -84,6 +84,9 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
   const [filterSpeaker, setFilterSpeaker] = useState<string>("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const dialogueListRef = useRef<HTMLDivElement>(null);
+  const manualFollowHoldRef = useRef<string | null>(null);
+  const autoFollowTargetRef = useRef<string | null>(null);
 
   const dirtyCount = Object.keys(pending.segments).length + Object.keys(pending.speakers).length;
   const draft = draftQ.data;
@@ -145,6 +148,44 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
     if (play) void v.play();
   }, []);
 
+  const scrollDialogueIntoView = useCallback((segmentId: string, force = false) => {
+    const list = dialogueListRef.current;
+    const row = rowRefs.current[segmentId];
+    if (!list || !row || (!force && manualFollowHoldRef.current === segmentId)) return;
+
+    const focused = document.activeElement;
+    if (!force && focused && list.contains(focused) &&
+      focused.matches("input, select, textarea, [contenteditable='true']")) return;
+
+    const listRect = list.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const visibleTop = listRect.top + list.clientTop;
+    const visibleBottom = visibleTop + list.clientHeight;
+    let targetTop: number | undefined;
+
+    if (rowRect.height > list.clientHeight || rowRect.top < visibleTop) {
+      targetTop = list.scrollTop + rowRect.top - visibleTop;
+    } else if (rowRect.bottom > visibleBottom) {
+      targetTop = list.scrollTop + rowRect.bottom - visibleBottom;
+    }
+
+    if (targetTop === undefined) {
+      autoFollowTargetRef.current = null;
+      return;
+    }
+    if (!force && autoFollowTargetRef.current === segmentId) return;
+    autoFollowTargetRef.current = segmentId;
+    list.scrollTo({
+      top: Math.max(0, Math.min(targetTop, list.scrollHeight - list.clientHeight)),
+      behavior: "smooth",
+    });
+  }, []);
+
+  const holdManualFollow = () => {
+    manualFollowHoldRef.current = activeId;
+    autoFollowTargetRef.current = null;
+  };
+
   // follow playback
   const onTime = () => {
     const v = videoRef.current;
@@ -153,7 +194,10 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
     const hit = segments.find((s) => v.currentTime >= s.start && v.currentTime < s.end);
     if (hit && hit.segment_id !== activeId) {
       setActiveId(hit.segment_id);
-      if (!v.paused) rowRefs.current[hit.segment_id]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      if (manualFollowHoldRef.current !== hit.segment_id) manualFollowHoldRef.current = null;
+      if (!v.paused) scrollDialogueIntoView(hit.segment_id);
+    } else if (hit && !v.paused) {
+      scrollDialogueIntoView(hit.segment_id);
     }
   };
 
@@ -176,13 +220,13 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
         const next = e.key === "k" ? visible[Math.min(visible.length - 1, idx + 1)] : visible[Math.max(0, idx - 1)];
         if (next) {
           seek(next);
-          rowRefs.current[next.segment_id]?.scrollIntoView({ block: "nearest" });
+          scrollDialogueIntoView(next.segment_id, true);
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, activeId, seek, save, dirtyCount, readOnly]);
+  }, [visible, activeId, seek, scrollDialogueIntoView, save, dirtyCount, readOnly]);
 
   if ((draftQ.loading && !draft) || (job.loading && !job.data)) return <Spinner label="Loading draft" />;
   if (!draft || !view) return <ErrorBanner error={draftQ.error ?? "Draft not available"} onRetry={draftQ.reload} />;
@@ -273,7 +317,7 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
             activeId={activeId}
             onSelect={(s) => {
               seek(s);
-              rowRefs.current[s.segment_id]?.scrollIntoView({ block: "nearest" });
+              scrollDialogueIntoView(s.segment_id, true);
             }}
             onSeek={(t) => {
               if (videoRef.current) videoRef.current.currentTime = t;
@@ -322,7 +366,17 @@ export default function ReviewPage({ meta }: { meta?: Meta }) {
               {view.segments.filter((s) => s.review_status === "approved").length} approved
             </span>
           </div>
-          <div className="seg-list">
+          <div
+            ref={dialogueListRef}
+            className="seg-list"
+            onWheelCapture={holdManualFollow}
+            onTouchMoveCapture={holdManualFollow}
+            onPointerDownCapture={holdManualFollow}
+            onFocusCapture={(event) => {
+              if (event.target instanceof HTMLElement &&
+                event.target.matches("input, select, textarea, [contenteditable='true']")) holdManualFollow();
+            }}
+          >
             {visible.map((seg) => (
               <SegmentRow
                 key={seg.segment_id}

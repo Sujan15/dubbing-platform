@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -109,6 +109,38 @@ describe("Review workstation", () => {
       ...overrides,
     });
   }
+
+  it("auto-follows playback by scrolling only the dialogue list", async () => {
+    routes();
+    at(`/jobs/${J}/review`, <ReviewPage />, "/jobs/:jobId/review");
+
+    const list = (await screen.findByLabelText("Dialogue segments")).querySelector(".seg-list") as HTMLDivElement;
+    const activeRow = screen.getByTestId("seg-seg_00002");
+    const video = document.querySelector("video") as HTMLVideoElement;
+    Object.defineProperty(video, "paused", { configurable: true, value: false });
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 3.2 });
+    Object.defineProperty(list, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(list, "scrollHeight", { configurable: true, value: 1000 });
+    list.getBoundingClientRect = vi.fn(() => ({ top: 100, bottom: 300, height: 200 }) as DOMRect);
+    activeRow.getBoundingClientRect = vi.fn(() => ({ top: 350, bottom: 420, height: 70 }) as DOMRect);
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      list.scrollTop = options.top ?? 0;
+    });
+    Object.defineProperty(list, "scrollTo", { configurable: true, value: scrollTo });
+
+    fireEvent.timeUpdate(video);
+
+    await waitFor(() => expect(list.scrollTop).toBe(120));
+    expect(scrollTo).toHaveBeenCalledWith({ top: 120, behavior: "smooth" });
+    expect(activeRow).toHaveClass("active");
+
+    fireEvent.timeUpdate(video);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    fireEvent.wheel(list);
+    Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 3.3 });
+    fireEvent.timeUpdate(video);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  });
 
   it("applies unsaved edits locally", () => {
     const d = applyPending(draft(), { segments: { seg_00002: { segment_id: "seg_00002", speaker_id: "SPEAKER_00" } }, speakers: { SPEAKER_00: { speaker_id: "SPEAKER_00", display_name: "Rahul K" } } });
