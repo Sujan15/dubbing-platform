@@ -184,6 +184,27 @@ def test_upload_init_validates_extension_size_and_options_before_creating_sessio
     assert not root.exists() or not list(root.iterdir())
 
 
+def test_upload_init_rejects_invalid_hindi_dialogue_import_before_receiving_video(client):
+    project_id = _project(client)
+    response = client.post(
+        f"/api/v1/projects/{project_id}/uploads",
+        json={
+            "filename": "episode.mp4",
+            "size_bytes": 100,
+            "dialogue_import": {
+                "format": "hindi-dialogue-import",
+                "version": 1,
+                "language": "hi",
+                "timebase": "srt_timecode",
+                "segments": [{"index": 1, "start": 1, "end": 2, "translated_text": "नमस्ते"}],
+            },
+        },
+    )
+    assert response.status_code == 422
+    root = client.app.state.settings.data_dir / "upload_sessions"
+    assert not root.exists() or not list(root.iterdir())
+
+
 def test_disk_space_shortage_is_reported_before_session_creation(client, monkeypatch):
     project_id = _project(client)
     monkeypatch.setattr(uploads.shutil, "disk_usage", lambda _: SimpleNamespace(free=0))

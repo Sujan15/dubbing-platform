@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { videoApi } from "../api";
 import { errorText } from "../api/client";
+import { parseHindiDialogueImport, type HindiDialogueImport } from "../api/dialogueImport";
 import type { Meta, MixMode, Project, VideoUploadResponse } from "../api/types";
 import { Button, Field, fmtBytes, fmtTime } from "./ui";
 
@@ -29,12 +30,54 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
   const [progress, setProgress] = useState<number | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dialogueText, setDialogueText] = useState("");
+  const [dialogueCandidate, setDialogueCandidate] = useState<HindiDialogueImport | null>(null);
+  const [dialogueImport, setDialogueImport] = useState<HindiDialogueImport | null>(null);
+  const [dialogueError, setDialogueError] = useState<string | null>(null);
   const [drag, setDrag] = useState(false);
   const abortRef = useRef<(() => void) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dialogueFileRef = useRef<HTMLInputElement>(null);
 
   const exts = meta?.video_extensions ?? [".mp4", ".mkv", ".mov", ".m4v", ".webm", ".avi"];
   const maxMb = meta?.max_upload_mb ?? 8192;
+
+  useEffect(() => {
+    const section = dialogueFileRef.current?.parentElement;
+    if (section && section.getBoundingClientRect().bottom > window.innerHeight) {
+      section.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, []);
+
+  const previewDialogueImport = () => {
+    setDialogueImport(null);
+    try {
+      setDialogueCandidate(parseHindiDialogueImport(dialogueText));
+      setDialogueError(null);
+    } catch (e) {
+      setDialogueCandidate(null);
+      setDialogueError(errorText(e));
+    }
+  };
+
+  const chooseDialogueFile = async (f?: File) => {
+    if (!f) return;
+    setDialogueCandidate(null);
+    setDialogueImport(null);
+    setDialogueError(null);
+    if (!f.name.toLowerCase().endsWith(".json")) {
+      setDialogueError("Choose a .json file.");
+      return;
+    }
+    try {
+      setDialogueText(await f.text());
+      setDialogueCandidate(null);
+      setDialogueImport(null);
+      setDialogueError(null);
+    } catch {
+      setDialogueError("Could not read the selected JSON file.");
+    }
+  };
 
   const choose = (f: File | undefined) => {
     setError(null);
@@ -92,11 +135,15 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
       },
       setProgress,
       setRetrying,
+      dialogueImport ?? undefined,
     );
     abortRef.current = handle.abort;
     try {
       const r = await handle.promise;
       setFile(null);
+      setDialogueText("");
+      setDialogueCandidate(null);
+      setDialogueImport(null);
       setProgress(null);
       onUploaded(r);
     } catch (e) {
@@ -111,6 +158,88 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
   const uploading = progress !== null;
   return (
     <div className="panel upload">
+      <Field label="Import Hindi Dialogue JSON" hint='Optional. Requires format "hindi-dialogue-import", version 1, language "hi", and timebase "seconds".'>
+        <input
+          ref={dialogueFileRef}
+          type="file"
+          hidden
+          accept=".json,application/json"
+          aria-label="Choose Hindi dialogue JSON file"
+          onChange={(e) => {
+            const selected = e.target.files?.[0];
+            e.currentTarget.value = "";
+            void chooseDialogueFile(selected);
+          }}
+          disabled={uploading}
+        />
+        <textarea
+          className="input"
+          rows={4}
+          aria-label="Paste Hindi dialogue JSON"
+          placeholder="Paste Hindi dialogue JSON here, or choose a .json file."
+          value={dialogueText}
+          onChange={(e) => {
+            setDialogueText(e.target.value);
+            setDialogueCandidate(null);
+            setDialogueImport(null);
+            setDialogueError(null);
+          }}
+          disabled={uploading}
+        />
+        <div className="row gap">
+          <Button variant="ghost" onClick={() => dialogueFileRef.current?.click()} disabled={uploading}>
+            Choose JSON file
+          </Button>
+          <Button variant="secondary" onClick={previewDialogueImport} disabled={uploading || !dialogueText.trim()}>
+            Preview import
+          </Button>
+        </div>
+        {dialogueError && <div className="banner banner-error" role="alert">{dialogueError}</div>}
+        {dialogueCandidate && !dialogueImport && (
+          <div className="dialogue-import-preview">
+            <p className="muted small">
+              Previewing {dialogueCandidate.segments.length} imported segment(s). After transcription and
+              diarization, import indexes and timing must map one-to-one to analyzed dialogue; ambiguous or
+              unmatched lines are reported for review, never merged or split.
+            </p>
+            <ol aria-label="Imported dialogue preview" style={{ maxHeight: 240, overflowY: "auto" }}>
+              {dialogueCandidate.segments.slice(0, 100).map((segment) => (
+                <li key={segment.index}>
+                  <strong>#{segment.index} · {segment.start.toFixed(3)}s–{segment.end.toFixed(3)}s</strong>
+                  {" — "}{segment.translated_text}
+                </li>
+              ))}
+            </ol>
+            {dialogueCandidate.segments.length > 100 && (
+              <p className="muted small">Showing 100 of {dialogueCandidate.segments.length} segments.</p>
+            )}
+            <div className="row gap">
+              <Button variant="primary" onClick={() => setDialogueImport(dialogueCandidate)}>
+                Confirm import
+              </Button>
+              <Button variant="ghost" onClick={() => {
+                setDialogueCandidate(null);
+                setDialogueImport(null);
+                setDialogueText("");
+                setDialogueError(null);
+              }}>
+                Cancel import
+              </Button>
+            </div>
+          </div>
+        )}
+        {dialogueImport && (
+          <div className="banner" role="status">
+            {dialogueImport.segments.length} Hindi dialogue segment(s) confirmed for import.
+            <Button variant="ghost" size="sm" onClick={() => {
+              setDialogueCandidate(null);
+              setDialogueImport(null);
+              setDialogueText("");
+            }}>Remove import</Button>
+          </div>
+        )}
+      </Field>
+
       <div
         className={`dropzone ${drag ? "is-drag" : ""} ${file ? "has-file" : ""}`}
         onDragOver={(e) => {
@@ -218,7 +347,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
           )
         )}
         <Button variant="primary" onClick={start} disabled={!file || uploading}>
-          Upload & analyze
+          {dialogueImport ? "Upload & analyze imported dialogue" : "Upload & analyze"}
         </Button>
       </div>
     </div>

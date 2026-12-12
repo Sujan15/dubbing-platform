@@ -1,4 +1,5 @@
 import { API_BASE, request, upload } from "./client";
+import type { HindiDialogueImport } from "./dialogueImport";
 import { uploadResumable } from "./resumableUpload";
 import type {
   ConfirmPreview,
@@ -68,7 +69,8 @@ export const videoApi = {
     opts: UploadOptions,
     onProgress?: (f: number) => void,
     onRetrying?: (retrying: boolean) => void,
-  ) => uploadResumable(projectId, file, opts, onProgress, onRetrying),
+    dialogueImport?: HindiDialogueImport,
+  ) => uploadResumable(projectId, file, opts, onProgress, onRetrying, {}, dialogueImport),
 };
 
 export const jobApi = {

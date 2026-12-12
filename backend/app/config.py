@@ -107,7 +107,8 @@ class Settings(BaseSettings):
     translation_fallback_engine: Optional[TranslationEngine] = None
     openrouter_api_key: Optional[SecretStr] = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
-    openrouter_model: str = "openai/gpt-4o"
+    # openrouter_model: str = "openai/gpt-4o"
+    openrouter_model: str = "google/gemma-4-31b-it:free"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "llama3"
     ollama_num_ctx: int = Field(8192, ge=2048)

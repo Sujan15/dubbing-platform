@@ -37,6 +37,7 @@ import numpy as np
 
 from backend.app.config import MixMode, Settings, TranslationEngine
 from backend.services import drafts as dr
+from backend.services.dialogue_import import HindiDialogueImport
 from backend.services import speaker_identity as si
 from backend.services.media import trim_silence, write_audio
 from backend.services.pipeline import DubbingPipeline, GenerationPlan, JobOptions, PipelineError
@@ -44,7 +45,7 @@ from backend.services.projects import ProjectStore
 from backend.services.series import EpisodeSpeakerMapping, MappingStatus, SeriesStore, SpeakerMapping
 from backend.services.storage import ConflictError, NotFoundError, ValidationFailed, atomic_write_json, read_json
 from backend.services.tts import TTSEngineError
-from backend.services.voice_library import VoiceLibrary
+from backend.services.voice_library import DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT, VoiceLibrary
 from backend.services.voices import CharacterVoice
 
 log = logging.getLogger("dubbing.jobs")
@@ -165,11 +166,15 @@ class JobManager:
     # ------------------------------------------------------------------ public
     def submit(self, input_path: Path, input_filename: str, options: JobOptionsModel, job_id: str,
                project_id: Optional[str] = None, video_id: Optional[str] = None,
-               review_required: bool = False) -> JobRecord:
+               review_required: bool = False, dialogue_import: Optional[dict] = None) -> JobRecord:
         record = JobRecord(job_id=job_id, input_filename=input_filename, input_path=os.fspath(input_path),
                            options=options, created_at=_now(), message="Waiting for a worker",
                            project_id=project_id, video_id=video_id, review_required=review_required)
         with self._lock:
+            if dialogue_import is not None:
+                import_path = self.job_output_dir(job_id) / "dialogue_import.json"
+                import_path.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_json(import_path, dialogue_import)
             self._jobs[job_id] = record
             self._persist(record)
         self._schedule(job_id)
@@ -550,15 +555,37 @@ class JobManager:
             result = self.pipeline.run(Path(rec.input_path), opts, out_dir, cb)
             self._finish(job_id, result)
             return
-        analysis = self.pipeline.analyze_for_review(Path(rec.input_path), opts, out_dir, cb)
+        import_path = out_dir / "dialogue_import.json"
+        dialogue_import = HindiDialogueImport.model_validate(read_json(import_path)) if import_path.is_file() else None
+        analysis = self.pipeline.analyze_for_review(Path(rec.input_path), opts, out_dir, cb,
+                                                    dialogue_import=dialogue_import)
         if cancel.is_set():
             raise JobCancelled()
         try:  # a retried/restarted analysis must never discard edits already saved for this job
             draft = self.load_draft(job_id)
             log.info("Keeping existing draft v%d for job %s", draft.version, job_id)
         except NotFoundError:
+            default_voice_id = None
+            if analysis.imported_segment_ids:
+                selectable_voices = (
+                    self.voice_library.list(approved=True, include_inactive=False)
+                    if self.voice_library is not None else []
+                )
+                default_voice = next(
+                    (voice for voice in selectable_voices
+                     if voice.catalog_slot == DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT and voice.selectable),
+                    None,
+                )
+                if default_voice is None:
+                    analysis.warnings.append(
+                        "The default Parler voice 'Hero — Rohit' is unavailable or not selectable; "
+                        "choose an approved voice in Human Review before generation."
+                    )
+                else:
+                    default_voice_id = default_voice.voice_id
             draft = dr.build_draft(job_id=job_id, project_id=rec.project_id, video_id=rec.video_id,
-                                   analysis=analysis, mix_mode=opts.mix_mode, settings=self.s, bank=self.pipeline.bank)
+                                   analysis=analysis, mix_mode=opts.mix_mode, settings=self.s, bank=self.pipeline.bank,
+                                   default_voice_id=default_voice_id)
         try:
             draft = self.suggest_identities(job_id, draft, rec.project_id)
         except Exception as exc:  # suggestions are advisory; never fail analysis because of them

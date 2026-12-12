@@ -198,6 +198,7 @@ import queue
 import subprocess
 import sys
 import threading
+import traceback
 import uuid
 import time
 
@@ -225,12 +226,45 @@ _CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 _PROTOCOL_PREFIX = "__DUBBING_TTS__:"
 
-_STDERR_TAIL_SIZE = 40
-_ERROR_TAIL_SIZE = 10
+_STDERR_TAIL_SIZE = 200
+_ERROR_TAIL_SIZE = 200
+_STDOUT_NOISE_TAIL_SIZE = 20
 
 _DEFAULT_SHUTDOWN_TIMEOUT = 10
+_PROCESS_EOF_EXIT_GRACE_SECONDS = 1
 _PROCESS_TERMINATE_TIMEOUT = 5
 _PROCESS_FINAL_WAIT_TIMEOUT = 5
+
+
+def _redact_worker_output(
+    text: str,
+    settings: Optional[Settings] = None,
+) -> str:
+    """Redact configured Hugging Face credentials from worker diagnostics."""
+
+    secrets = [
+        os.environ.get("HF_TOKEN"),
+        os.environ.get("HUGGING_FACE_HUB_TOKEN"),
+    ]
+
+    token = getattr(settings, "hf_token", None)
+
+    if token:
+        get_secret_value = getattr(token, "get_secret_value", None)
+        secrets.append(
+            get_secret_value()
+            if get_secret_value is not None
+            else str(token)
+        )
+
+    for secret in sorted(
+        {value for value in secrets if value},
+        key=len,
+        reverse=True,
+    ):
+        text = text.replace(secret, "[REDACTED]")
+
+    return text
 
 
 def _worker_environment() -> dict[str, str]:
@@ -261,6 +295,7 @@ class IsolatedEngine(BaseTTSEngine):
 
         self._lock = threading.Lock()
         self._stderr_lock = threading.Lock()
+        self._stdout_noise_lock = threading.Lock()
 
         self._timeout = max(
             60,
@@ -271,6 +306,9 @@ class IsolatedEngine(BaseTTSEngine):
 
         self._stderr_tail: deque[str] = deque(
             maxlen=_STDERR_TAIL_SIZE
+        )
+        self._stdout_noise: deque[str] = deque(
+            maxlen=_STDOUT_NOISE_TAIL_SIZE
         )
 
         self._scratch = (
@@ -384,7 +422,66 @@ class IsolatedEngine(BaseTTSEngine):
         """Return a thread-safe copy of recent worker diagnostics."""
 
         with self._stderr_lock:
-            return list(self._stderr_tail)
+            return [
+                _redact_worker_output(line, self.settings)
+                for line in self._stderr_tail
+            ]
+
+    def _stdout_noise_snapshot(self) -> list[str]:
+        """Return unexpected, non-protocol output observed on worker stdout."""
+
+        with self._stdout_noise_lock:
+            return [
+                _redact_worker_output(line, self.settings)
+                for line in self._stdout_noise
+            ]
+
+    def _worker_diagnostics(
+        self,
+        traceback_text: Optional[str] = None,
+    ) -> str:
+        """Format bounded worker stderr, traceback, and protocol noise."""
+
+        parts = []
+        redacted_traceback = (
+            _redact_worker_output(traceback_text, self.settings)
+            if traceback_text
+            else ""
+        )
+        stderr = self._stderr_snapshot()[-_ERROR_TAIL_SIZE:]
+        stderr_text = "\n".join(stderr)
+
+        if redacted_traceback and redacted_traceback not in stderr_text:
+            parts.append(
+                "Worker traceback:\n" + redacted_traceback
+            )
+
+        if stderr_text:
+            parts.append(
+                "Worker stderr:\n" + stderr_text
+            )
+
+        stdout_noise = self._stdout_noise_snapshot()[-_STDOUT_NOISE_TAIL_SIZE:]
+
+        if stdout_noise:
+            parts.append(
+                "Unexpected non-protocol stdout:\n"
+                + "\n".join(stdout_noise)
+            )
+
+        return "\n".join(parts)
+
+    def _join_worker_readers(self) -> None:
+        """Allow stdout/stderr readers to finish before diagnostics are read."""
+
+        for name in ("_stdout_thread", "_stderr_thread"):
+            thread = getattr(self, name, None)
+
+            if (
+                thread is not None
+                and thread is not threading.current_thread()
+            ):
+                thread.join(timeout=1)
 
     def _pump_stdout(self) -> None:
         """Read worker stdout continuously for timeout-safe communication."""
@@ -419,7 +516,10 @@ class IsolatedEngine(BaseTTSEngine):
 
         try:
             for line in proc.stderr:
-                line = line.rstrip()
+                line = _redact_worker_output(
+                    line.rstrip()[:10000],
+                    self.settings,
+                )
 
                 with self._stderr_lock:
                     self._stderr_tail.append(line)
@@ -497,6 +597,70 @@ class IsolatedEngine(BaseTTSEngine):
                     except (OSError, ValueError):
                         pass
 
+            self._join_worker_readers()
+
+    def _closed_stdout_error(
+        self,
+        proc: subprocess.Popen,
+        operation: object,
+    ) -> TTSEngineError:
+        """Reap a worker after EOF and report its final state and diagnostics."""
+
+        exit_code = proc.poll()
+        state = "already exited"
+
+        if exit_code is None:
+            try:
+                exit_code = proc.wait(
+                    timeout=_PROCESS_EOF_EXIT_GRACE_SECONDS
+                )
+                state = "exited after stdout closed"
+
+            except subprocess.TimeoutExpired:
+                state = (
+                    "still running after stdout closed; "
+                    "terminated by parent"
+                )
+                self._terminate_worker()
+                exit_code = proc.poll()
+
+            except OSError as exc:
+                state = (
+                    "exit status unavailable after stdout closed; "
+                    f"terminated by parent ({exc})"
+                )
+                self._terminate_worker()
+                exit_code = proc.poll()
+
+        self._join_worker_readers()
+        exit_code = proc.poll() if proc.poll() is not None else exit_code
+        details = self._worker_diagnostics()
+        suffix = f"\n{details}" if details else ""
+
+        return TTSEngineError(
+            f"{self.engine.value} worker closed stdout while handling "
+            f"{operation!r}; {state} (exit code: {exit_code})"
+            f"{suffix}"
+        )
+
+    def _timeout_error(
+        self,
+        proc: subprocess.Popen,
+        operation: object,
+        wait_timeout: int,
+    ) -> TTSEngineError:
+        """Terminate a worker that exceeded its response deadline."""
+
+        self._terminate_worker()
+        exit_code = proc.poll()
+        details = self._worker_diagnostics()
+        suffix = f"\n{details}" if details else ""
+
+        return TTSEngineError(
+            f"{self.engine.value} worker timed out after "
+            f"{wait_timeout} seconds while handling {operation!r} "
+            f"(exit code: {exit_code}){suffix}"
+        )
     def _cleanup_scratch(self) -> None:
         """Remove temporary WAV files and the worker scratch directory."""
 
@@ -548,47 +712,64 @@ class IsolatedEngine(BaseTTSEngine):
         )
 
         with self._lock:
+            pending_line: Optional[str] = None
+
             if proc.poll() is not None:
-                raise TTSEngineError(
-                    f"{self.engine.value} worker exited "
-                    f"(code {proc.returncode}):\n"
-                    + "\n".join(
-                        self._stderr_snapshot()[-_ERROR_TAIL_SIZE:]
+                try:
+                    pending_line = self._stdout_queue.get(
+                        timeout=_PROCESS_EOF_EXIT_GRACE_SECONDS
                     )
-                )
+                except queue.Empty as exc:
+                    self._join_worker_readers()
+                    details = self._worker_diagnostics()
+                    suffix = f"\n{details}" if details else ""
 
-            if proc.stdin is None:
-                raise TTSEngineError(
-                    f"{self.engine.value} worker stdin is unavailable"
-                )
+                    raise TTSEngineError(
+                        f"{self.engine.value} worker exited before handling "
+                        f"{request.get('op')!r} "
+                        f"(exit code: {proc.returncode}){suffix}"
+                    ) from exc
 
-            try:
-                serialized = json.dumps(
-                    request,
-                    ensure_ascii=False,
-                    allow_nan=False,
-                )
-
-                proc.stdin.write(
-                    serialized + "\n"
-                )
-
-                proc.stdin.flush()
-
-            except (
-                BrokenPipeError,
-                OSError,
-                ValueError,
-                TypeError,
-            ) as exc:
-                self._terminate_worker()
-
-                raise TTSEngineError(
-                    f"{self.engine.value} worker input pipe failed: {exc}\n"
-                    + "\n".join(
-                        self._stderr_snapshot()[-_ERROR_TAIL_SIZE:]
+                if pending_line is None:
+                    raise self._closed_stdout_error(
+                        proc,
+                        request.get("op"),
                     )
-                ) from exc
+
+            else:
+                if proc.stdin is None:
+                    raise TTSEngineError(
+                        f"{self.engine.value} worker stdin is unavailable"
+                    )
+
+                try:
+                    serialized = json.dumps(
+                        request,
+                        ensure_ascii=False,
+                        allow_nan=False,
+                    )
+
+                    proc.stdin.write(
+                        serialized + "\n"
+                    )
+
+                    proc.stdin.flush()
+
+                except (
+                    BrokenPipeError,
+                    OSError,
+                    ValueError,
+                    TypeError,
+                ) as exc:
+                    self._terminate_worker()
+                    details = self._worker_diagnostics()
+                    suffix = f"\n{details}" if details else ""
+
+                    raise TTSEngineError(
+                        f"{self.engine.value} worker input pipe failed: "
+                        f"{_redact_worker_output(str(exc), self.settings)} "
+                        f"(exit code: {proc.poll()}){suffix}"
+                    ) from exc
 
             # deadline = (
             #     __import__("time").monotonic()
@@ -604,42 +785,47 @@ class IsolatedEngine(BaseTTSEngine):
                 remaining = deadline - time.monotonic()
 
                 if remaining <= 0:
-                    self._terminate_worker()
-
-                    raise TTSEngineError(
-                        f"{self.engine.value} worker timed out after "
-                        f"{wait_timeout} seconds while handling "
-                        f"{request.get('op')!r}"
+                    raise self._timeout_error(
+                        proc,
+                        request.get("op"),
+                        wait_timeout,
                     )
 
                 try:
-                    line = self._stdout_queue.get(
-                        timeout=remaining
-                    )
+                    if pending_line is not None:
+                        line = pending_line
+                        pending_line = None
+                    else:
+                        line = self._stdout_queue.get(
+                            timeout=remaining
+                        )
 
                 except queue.Empty as exc:
-                    self._terminate_worker()
-
-                    raise TTSEngineError(
-                        f"{self.engine.value} worker timed out after "
-                        f"{wait_timeout} seconds while handling "
-                        f"{request.get('op')!r}"
+                    raise self._timeout_error(
+                        proc,
+                        request.get("op"),
+                        wait_timeout,
                     ) from exc
 
                 if line is None:
-                    raise TTSEngineError(
-                        f"{self.engine.value} worker closed stdout "
-                        f"(exit code: {proc.poll()}):\n"
-                        + "\n".join(
-                            self._stderr_snapshot()[-_ERROR_TAIL_SIZE:]
-                        )
+                    raise self._closed_stdout_error(
+                        proc,
+                        request.get("op"),
                     )
 
                 line = line.rstrip("\r\n")
 
                 if not line.startswith(_PROTOCOL_PREFIX):
-                    log.debug(
-                        "[%s worker] ignored non-protocol stdout: %s",
+                    line = _redact_worker_output(
+                        line[:1000],
+                        self.settings,
+                    )
+
+                    with self._stdout_noise_lock:
+                        self._stdout_noise.append(line)
+
+                    log.warning(
+                        "[%s worker] unexpected non-protocol stdout: %s",
                         self.engine.value,
                         line[:300],
                     )
@@ -652,29 +838,73 @@ class IsolatedEngine(BaseTTSEngine):
 
                 except (ValueError, TypeError) as exc:
                     self._terminate_worker()
+                    details = self._worker_diagnostics()
+                    suffix = f"\n{details}" if details else ""
 
                     raise TTSEngineError(
                         f"{self.engine.value} worker returned malformed "
                         f"protocol JSON: {payload[:200]!r}"
+                        f"{suffix}"
                     ) from exc
 
                 if not isinstance(reply, dict):
                     self._terminate_worker()
+                    details = self._worker_diagnostics()
+                    suffix = f"\n{details}" if details else ""
 
                     raise TTSEngineError(
                         f"{self.engine.value} worker returned "
-                        "a non-object protocol response"
+                        f"a non-object protocol response{suffix}"
                     )
 
                 if not reply.get("ok"):
-                    error = reply.get(
-                        "error",
-                        "Unknown worker error",
+                    error = _redact_worker_output(
+                        str(
+                            reply.get(
+                                "error",
+                                "Unknown worker error",
+                            )
+                        ),
+                        self.settings,
                     )
+                    traceback_text = reply.get("traceback")
+                    if not isinstance(traceback_text, str):
+                        traceback_text = None
+
+                    exit_status = ""
+
+                    if (
+                        request.get("op") == "metadata"
+                        and traceback_text is not None
+                    ):
+                        exit_code = proc.poll()
+                        state = "exited"
+
+                        if exit_code is None:
+                            try:
+                                exit_code = proc.wait(
+                                    timeout=_PROCESS_EOF_EXIT_GRACE_SECONDS
+                                )
+                            except subprocess.TimeoutExpired:
+                                state = (
+                                    "still running after initialization "
+                                    "failure; terminated by parent"
+                                )
+                                self._terminate_worker()
+                                exit_code = proc.poll()
+
+                        self._join_worker_readers()
+                        exit_status = (
+                            f" ({state}; exit code: {exit_code})"
+                        )
+
+                    details = self._worker_diagnostics(traceback_text)
+                    suffix = f"\n{details}" if details else ""
 
                     raise TTSEngineError(
-                        f"{self.engine.value} worker error: "
-                        f"{str(error)[:500]}"
+                        f"{self.engine.value} worker request "
+                        f"{request.get('op')!r} failed: "
+                        f"{error[:500]}{exit_status}{suffix}"
                     )
 
                 return reply
@@ -839,6 +1069,8 @@ class IsolatedEngine(BaseTTSEngine):
                         except (OSError, ValueError):
                             pass
 
+                self._join_worker_readers()
+
             self._cleanup_scratch()
 
 
@@ -851,6 +1083,7 @@ def serve(
 
     protocol_stdout = sys.stdout
     inner = None
+    settings: Optional[Settings] = None
 
     def emit(payload: dict) -> None:
         """Write one prefixed protocol response."""
@@ -880,22 +1113,65 @@ def serve(
 
             settings.apply_runtime_environment()
 
+            model_setting = (
+                "parler_model"
+                if engine == TTSEngine.PARLER
+                else "indicf5_model"
+            )
+            revision_setting = (
+                "parler_revision"
+                if engine == TTSEngine.PARLER
+                else "indicf5_revision"
+            )
+            model_id = getattr(
+                settings,
+                model_setting,
+                "unknown",
+            )
+            model_revision = getattr(
+                settings,
+                revision_setting,
+                None,
+            )
+
+            log.info(
+                "Initializing isolated TTS worker: script=%s python=%s "
+                "engine=%s model=%s revision=%s device=%s",
+                Path(__file__).with_name("worker.py").resolve(),
+                sys.executable,
+                engine.value,
+                model_id,
+                model_revision,
+                device,
+            )
+
             inner = engine_class(engine)(
                 settings,
                 device,
             )
 
     except Exception as exc:
-        log.exception(
-            "Isolated %s worker startup failed",
+        error_traceback = _redact_worker_output(
+            traceback.format_exc(),
+            settings,
+        )
+        error_message = _redact_worker_output(
+            f"{type(exc).__name__}: {exc}",
+            settings,
+        )
+
+        log.error(
+            "Isolated %s worker startup failed:\n%s",
             engine.value,
+            error_traceback,
         )
 
         try:
             emit(
                 {
                     "ok": False,
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "error": error_message,
+                    "traceback": error_traceback,
                 }
             )
         except (OSError, ValueError):
@@ -989,15 +1265,26 @@ def serve(
                 )
 
             except Exception as exc:
-                log.exception(
-                    "Isolated %s worker request failed",
+                error_traceback = _redact_worker_output(
+                    traceback.format_exc(),
+                    settings,
+                )
+                error_message = _redact_worker_output(
+                    f"{type(exc).__name__}: {exc}",
+                    settings,
+                )
+
+                log.error(
+                    "Isolated %s worker request failed:\n%s",
                     engine.value,
+                    error_traceback,
                 )
 
                 emit(
                     {
                         "ok": False,
-                        "error": f"{type(exc).__name__}: {exc}",
+                        "error": error_message,
+                        "traceback": error_traceback,
                     }
                 )
 
@@ -1010,7 +1297,13 @@ def serve(
                     inner.unload()
 
             except Exception:
-                log.exception(
-                    "Isolated %s worker unload failed",
+                error_traceback = _redact_worker_output(
+                    traceback.format_exc(),
+                    settings,
+                )
+
+                log.error(
+                    "Isolated %s worker unload failed:\n%s",
                     engine.value,
+                    error_traceback,
                 )

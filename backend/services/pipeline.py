@@ -45,6 +45,7 @@ from backend.app.config import (
     TTSEngine,
 )
 from backend.services import audio_qa
+from backend.services.dialogue_import import HindiDialogueImport, apply_dialogue_import
 from backend.services.media import FFmpeg, MediaError, MediaInfo, read_audio, rms_db, trim_silence, write_audio
 from backend.services.mixing import DuckingFollower, apply_gain_db, plan_gains
 from backend.services.speaker_identity import SpeakerEmbedder, attribution_confidence
@@ -136,6 +137,7 @@ class AnalysisResult:
     profiles: dict
     warnings: list[str] = field(default_factory=list)
     embeddings_path: Optional[Path] = None      # v3: per-speaker ECAPA embeddings (identity stage)
+    imported_segment_ids: set[str] = field(default_factory=set)
 
     def artifact_index(self) -> dict:
         """Internal artifact locations, persisted per job so review/generation never re-run analysis."""
@@ -237,10 +239,10 @@ class DubbingPipeline:
                              list(analysis.warnings))
 
     def analyze_for_review(self, video: Path, options: JobOptions, job_output_dir: Path,
-                           progress: ProgressFn) -> AnalysisResult:
+                           progress: ProgressFn, dialogue_import: Optional[HindiDialogueImport] = None) -> AnalysisResult:
         """Project job, phase 1: everything up to translation + clone references. No TTS."""
         job_output_dir.mkdir(parents=True, exist_ok=True)
-        analysis = self.analyze(video, options, _Progress(progress, ANALYSIS_STAGES))
+        analysis = self.analyze(video, options, _Progress(progress, ANALYSIS_STAGES), dialogue_import)
         _write_json(job_output_dir / "analysis.json", analysis.artifact_index())
         return analysis
 
@@ -279,7 +281,8 @@ class DubbingPipeline:
             background=d_sep / "background.wav" if d_sep else None,
             speech_16k=d_sep / "vocals_16k.wav" if d_sep else audio_16k)
 
-    def analyze(self, video: Path, options: JobOptions, p: _Progress) -> AnalysisResult:
+    def analyze(self, video: Path, options: JobOptions, p: _Progress,
+                dialogue_import: Optional[HindiDialogueImport] = None) -> AnalysisResult:
         warnings: list[str] = []
         media = self._media(Path(video), p, warnings)
         speech_16k, info = media.speech_16k, media.info
@@ -314,27 +317,43 @@ class DubbingPipeline:
         blocks = _read_json(d_align / "blocks.json")
         for b in blocks:  # in-memory annotation only: blocks.json (a translation input) stays byte-identical
             b["speaker_confidence"], _flags = attribution_confidence(b, turns)
-        speakers = sorted({b["speaker"] for b in blocks})
-        p("align", 1.0, f"{len(blocks)} dialogue blocks, {len(speakers)} speakers")
+        reference_blocks = blocks
+        analyzed_block_count = len(blocks)
+        imported_ids: set[str] = set()
+        translations: dict[str, str] = {}
+        if dialogue_import is not None:
+            # Keep ASR and diarization artifacts, but let the import define the review rows exactly.
+            blocks, translations, imported_ids, import_warnings = apply_dialogue_import(
+                blocks, dialogue_import, info.duration)
+            warnings.extend(import_warnings)
+            p("align", 1.0, f"{len(blocks)} imported dialogue segments replace {analyzed_block_count} analyzed blocks")
+        else:
+            speakers = sorted({b["speaker"] for b in blocks})
+            p("align", 1.0, f"{len(blocks)} dialogue blocks, {len(speakers)} speakers")
 
-        # translation -------------------------------------------------------------
-        lang_name = SUPPORTED_SOURCE_LANGUAGES.get(lang, lang)
-        tr_params = {"primary": engine_fingerprint(options.translation_engine, self.s),
-                     "batch": self.s.translation_batch_size, "context": self.s.translation_context_lines}
-        d_tr = self._stage(ws, "translate", 1, tr_params, [d_align / "blocks.json"],
-                           lambda out: self._translate(blocks, lang_name, options, out, p))
-        translations = _read_json(d_tr / "translations.json")
-        p("translate", 1.0, "Translation complete")
+        # Translate only blocks that were not safely supplied by the import.
+        untranslated = [block for block in blocks if block["id"] not in imported_ids]
+        if untranslated:
+            lang_name = SUPPORTED_SOURCE_LANGUAGES.get(lang, lang)
+            tr_params = {"primary": engine_fingerprint(options.translation_engine, self.s),
+                         "batch": self.s.translation_batch_size, "context": self.s.translation_context_lines}
+            if dialogue_import is not None:
+                tr_params["imported_ids"] = sorted(imported_ids)
+            d_tr = self._stage(ws, "translate", 1, tr_params, [d_align / "blocks.json"],
+                               lambda out: self._translate(untranslated, lang_name, options, out, p))
+            translations.update(_read_json(d_tr / "translations.json"))
+            p("translate", 1.0, "Translation complete")
 
         # clone references (cheap: audio slicing only) ----------------------------
-        d_voice, profiles = self._voices_stage(ws, blocks, turns, media.vocals, p)
+        d_voice, profiles = self._voices_stage(ws, reference_blocks, turns, media.vocals, p)
 
         # speaker identity embeddings (cross-episode suggestions) -------------------
         embeddings_path = self._identity_stage(ws, d_voice, profiles, p, warnings)
         return AnalysisResult(media=media, source_language=lang,
                               language_probability=float(transcript.get("language_probability") or 0.0),
                               transcript=transcript, turns=turns, blocks=blocks, translations=translations,
-                              voices_dir=d_voice, profiles=profiles, warnings=warnings, embeddings_path=embeddings_path)
+                              voices_dir=d_voice, profiles=profiles, warnings=warnings, embeddings_path=embeddings_path,
+                              imported_segment_ids=imported_ids)
 
     def _identity_stage(self, ws: Path, d_voice: Path, profiles: dict, p: _Progress,
                         warnings: list[str]) -> Optional[Path]:

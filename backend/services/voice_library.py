@@ -128,6 +128,7 @@ CATALOG_SLOTS: list[dict] = [
         "prompt": "Ananya speaks in a high-pitched youthful girl's voice with a light sweet airy timbre, rounded melodic resonance, and delicate clear articulation. Her delivery is cheerful, bubbly, innocent, and expressive, using a medium-fast bouncy cadence with playful sing-song pitch variation. She sounds like a young girl rather than an adult female speaking in a high pitch or a boy with a nasal tone. The recording is clean, close-miked, studio-quality, with no background noise.",
     },
 ]
+DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT = "HIN_MALE_HERO_01"
 DEFAULT_AUDITION_TEXT = "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं।"
 
 

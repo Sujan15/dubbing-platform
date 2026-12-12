@@ -165,7 +165,8 @@ def _options(project: Project, settings, source_language: Optional[str], mix_mod
 
 def _register_video(request: Request, project: Project, video_id: str, original_name: str, dst: Path, size: int,
                     info: MediaInfo, options: JobOptionsModel, title: Optional[str] = None,
-                    episode_number: Optional[int] = None, job_id: Optional[str] = None) -> "VideoUploadResponse":
+                    episode_number: Optional[int] = None, job_id: Optional[str] = None,
+                    dialogue_import: Optional[dict] = None) -> "VideoUploadResponse":
     """Persist a validated project video and submit its analysis job."""
     s, store, jobs = request.app.state.settings, _store(request), _jobs(request)
     job_id = job_id or jobs.new_job_id()
@@ -182,10 +183,12 @@ def _register_video(request: Request, project: Project, video_id: str, original_
     if job_id not in video.job_ids:
         video = store.attach_job(project.project_id, video_id, job_id)
     review = project.settings.review_enabled if project.settings.review_enabled is not None else s.project_review_enabled
+    if dialogue_import is not None:
+        review = True
     rec = jobs.get(job_id)
     if rec is None:
         rec = jobs.submit(dst, original_name, options, job_id, project_id=project.project_id, video_id=video_id,
-                          review_required=review)
+                          review_required=review, dialogue_import=dialogue_import)
     return VideoUploadResponse(project_id=project.project_id, video_id=video_id, job_id=job_id,
                                status=rec.state, video=video)
 

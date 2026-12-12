@@ -21,8 +21,10 @@ from fastapi.testclient import TestClient
 
 from backend.app import config, main
 from backend.app.config import Settings, TTSEngine
+from backend.services import drafts as dr
 from backend.services import pipeline as pl
 from backend.services import tts
+from backend.services.voice_library import DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT
 from backend.services.voices import (
     DefaultVoiceBank,
     VoiceRequest,
@@ -248,6 +250,7 @@ def test_review_gate_draft_confirm_resume_and_library_reuse(client, settings, vi
     assert tp.FakeParler.calls == tp.FakeIndicF5.calls == 0, "no TTS before confirmation"
     assert not list((settings.work_dir).rglob("synthesize"))
     assert {e["stage"] for e in job["stage_history"]} >= {"transcribe", "diarize", "translate", "voices"}
+    assert fake_models == {"transcribe": 1, "diarize": 1, "translate": 1}
 
     draft = client.get(f"/api/v1/jobs/{job_id}/draft").json()
     assert draft["version"] == 1 and draft["review_status"] == "draft" and len(draft["segments"]) == 3
@@ -334,6 +337,7 @@ def test_review_gate_draft_confirm_resume_and_library_reuse(client, settings, vi
     assert client.get(f"/api/v1/jobs/{job_id}/result").status_code == 200  # legacy endpoint still works
     assert client.get(f"/api/v1/jobs/{job_id}/segments/seg_00001/dub-audio").status_code == 200
 
+
     # promote Rahul's cloned voice into the library, reuse it for episode 2
     r = client.post(f"/api/v1/projects/{pid}/speakers/promote", json={"job_id": job_id, "job_speaker_id": "SPEAKER_00"})
     assert r.status_code == 201, r.text
@@ -366,6 +370,188 @@ def test_review_gate_draft_confirm_resume_and_library_reuse(client, settings, vi
     detail = client.get(f"/api/v1/projects/{pid}").json()
     assert detail["video_count"] == 2 and detail["speaker_count"] == 1 and detail["jobs"]["succeeded"] == 2
     assert client.get(f"/api/v1/jobs/{job_id}/logs", params={"tail": 5}).json()["lines"]
+
+
+def test_imported_dialogue_uses_single_default_voice_and_review_can_split(
+    client, video, fake_models, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(pl.SpeakerEmbedder, "available", lambda: False)
+    voice_library = client.app.state.voice_library
+    profile = voice_library.create(
+        voice_name="Hero — Rohit",
+        engine=TTSEngine.PARLER,
+        gender="male",
+        description="Hero",
+        voice_description_prompt="Rohit speaks in a confident, resonant Hindi voice.",
+        catalog_slot=DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT,
+        origin={"catalog": True},
+    )
+    audition = _tone(tmp_path / "hero-audition.wav", 0.5)
+    profile = voice_library.store_preview(
+        profile.voice_id,
+        audition,
+        profile.sample_text,
+        {"model_id": profile.model_id, "model_revision": profile.model_revision},
+        0.5,
+        [],
+        "a" * 32,
+    )
+    profile = voice_library.set_approval(profile.voice_id, True)
+    assert profile.selectable
+
+    pid = client.post("/api/v1/projects", json={"name": "Imported Dialogue"}).json()["project_id"]
+    source = video.read_bytes()
+    dialogue_import = {
+        "format": "hindi-dialogue-import",
+        "version": 1,
+        "language": "hi",
+        "timebase": "seconds",
+        "source": "Subtitle Edit",
+        "segments": [
+            {"index": 35, "start": 0.6, "end": 2.7, "translated_text": "नमस्ते, आप कैसे हैं?"},
+            {"index": 38, "start": 4.6, "end": 5.4, "translated_text": "भागो"},
+        ],
+    }
+    initialized = client.post(
+        f"/api/v1/projects/{pid}/uploads",
+        json={
+            "filename": video.name,
+            "size_bytes": len(source),
+            "source_language": "en",
+            "mix_mode": "dub_only",
+            "dialogue_import": dialogue_import,
+        },
+    )
+    assert initialized.status_code == 201, initialized.text
+    upload_id = initialized.json()["upload_id"]
+    uploaded = client.put(
+        f"/api/v1/projects/{pid}/uploads/{upload_id}",
+        params={"offset": 0},
+        content=source,
+        headers={"content-type": "application/octet-stream"},
+    )
+    assert uploaded.status_code == 200, uploaded.text
+    completed = client.post(f"/api/v1/projects/{pid}/uploads/{upload_id}/complete")
+    assert completed.status_code == 202, completed.text
+
+    job = _wait(client, completed.json()["job_id"], {"awaiting_review", "failed"})
+    assert job["state"] == "awaiting_review", job
+    assert fake_models == {"transcribe": 1, "diarize": 1, "translate": 0}
+    assert {event["stage"] for event in job["stage_history"]} >= {"transcribe", "diarize", "align", "voices"}
+    assert "translate" not in {event["stage"] for event in job["stage_history"]}
+    align_event = next(event for event in job["stage_history"] if event["stage"] == "align")
+    assert "2 imported dialogue segments replace 3 analyzed blocks" in align_event["message"]
+
+    draft = client.get(f"/api/v1/jobs/{job['job_id']}/draft").json()
+    assert [(segment["start"], segment["end"], segment["translated_text"]) for segment in draft["segments"]] == [
+        (0.6, 2.7, "नमस्ते, आप कैसे हैं?"),
+        (4.6, 5.4, "भागो"),
+    ]
+    assert [segment["segment_id"] for segment in draft["segments"]] == [
+        "seg_00001", "seg_00002",
+    ]
+    assert [segment["original_text"] for segment in draft["segments"]] == [
+        "", "",
+    ]
+    assert [segment["speaker_id"] for segment in draft["segments"]] == [
+        "SPEAKER_00", "SPEAKER_00",
+    ]
+    assert [speaker["speaker_id"] for speaker in draft["speakers"]] == ["SPEAKER_00"]
+    assert draft["speakers"][0]["voice_id"] == profile.voice_id
+    assert draft["speakers"][0]["voice_source"] == "cast"
+    assert draft["speakers"][0]["engine"] == "parler"
+    assert all(segment["confidence"] is None for segment in draft["segments"])
+    assert all(segment["speaker_confidence"] is None for segment in draft["segments"])
+    assert all(segment["machine_translation"] == "" for segment in draft["segments"])
+    assert any("Hindi dialogue JSON is authoritative" in warning for warning in draft["warnings"])
+    assert any("one default speaker (SPEAKER_00)" in warning for warning in draft["warnings"])
+    locked = dr.to_generation_inputs(dr.DraftManifest.model_validate(draft))[3]
+    assert locked == {"seg_00001", "seg_00002"}
+    assert client.get(
+        f"/api/v1/jobs/{job['job_id']}/segments/seg_00001/original-audio"
+    ).status_code == 200
+    preview = client.get(f"/api/v1/jobs/{job['job_id']}/confirm-preview").json()
+    assert preview["errors"] == []
+    corrected = client.patch(
+        f"/api/v1/jobs/{job['job_id']}/draft",
+        json={
+            "base_version": draft["version"],
+            "new_speakers": [{"speaker_id": "SPEAKER_01", "display_name": "Second speaker"}],
+            "speakers": [{
+                "speaker_id": "SPEAKER_01",
+                "voice_source": "cast",
+                "engine": "parler",
+                "voice_id": profile.voice_id,
+            }],
+            "segments": [{"segment_id": "seg_00002", "speaker_id": "SPEAKER_01"}],
+        },
+    )
+    assert corrected.status_code == 200, corrected.text
+    assert corrected.json()["segments"][1]["speaker_id"] == "SPEAKER_01"
+
+    spoken = []
+    first_initialization = {"pending": True}
+    original_load_engine = pl.DubbingPipeline._load_engine
+    original_synthesize = tp.FakeParler.synthesize
+
+    def fail_first_load(self, engine_name):
+        if first_initialization["pending"]:
+            first_initialization["pending"] = False
+            raise RuntimeError("simulated worker initialization failure")
+        return original_load_engine(self, engine_name)
+
+    def record_synthesis(self, text, spec, seed, speed=1.0):
+        spoken.append(text)
+        return original_synthesize(self, text, spec, seed, speed)
+
+    monkeypatch.setattr(
+        pl.DubbingPipeline,
+        "_load_engine",
+        fail_first_load,
+    )
+    monkeypatch.setattr(
+        tp.FakeParler,
+        "synthesize",
+        record_synthesis,
+    )
+
+    confirm = client.post(
+        f"/api/v1/jobs/{job['job_id']}/confirm",
+        json={"base_version": corrected.json()["version"]},
+    )
+    assert confirm.status_code == 202, confirm.text
+    failed = _wait(client, job["job_id"], {"failed"})
+    assert "simulated worker initialization failure" in failed["error"]
+    assert fake_models == {"transcribe": 1, "diarize": 1, "translate": 0}
+
+    retried = client.post(f"/api/v1/jobs/{job['job_id']}/retry")
+    assert retried.status_code == 200, retried.text
+    completed = _wait(client, job["job_id"], {"succeeded", "failed"})
+    assert completed["state"] == "succeeded", completed
+    assert fake_models == {"transcribe": 1, "diarize": 1, "translate": 0}
+    assert spoken == [
+        "नमस्ते, आप कैसे हैं?",
+        "भागो",
+    ]
+    manifest = json.loads(
+        Path(completed["manifest_path"]).read_text(encoding="utf-8")
+    )
+    assert [
+        (
+            segment["start_time"],
+            segment["end_time"],
+            segment["translated_text"],
+        )
+        for segment in manifest
+    ] == [
+        (0.6, 2.7, "नमस्ते, आप कैसे हैं?"),
+        (4.6, 5.4, "भागो"),
+    ]
+    resolution = client.get(f"/api/v1/jobs/{job['job_id']}/voice-resolution").json()
+    assert resolution["SPEAKER_00"]["resolved_source"] == "cast"
+    assert resolution["SPEAKER_01"]["resolved_source"] == "cast"
+    assert resolution["SPEAKER_00"]["voice_id"] == profile.voice_id
+    assert resolution["SPEAKER_01"]["voice_id"] == profile.voice_id
 
 
 def test_cancel_and_retry(client, video, fake_models):

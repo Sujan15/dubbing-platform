@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { videoApi } from "../api";
+import type { Project, VideoUploadResponse } from "../api/types";
 import Dashboard from "../pages/Dashboard";
 import JobPage from "../pages/JobPage";
 import ProjectPage from "../pages/ProjectPage";
@@ -9,9 +11,13 @@ import ReviewPage, { applyPending } from "../pages/ReviewPage";
 import VoiceLibraryPage from "../pages/VoiceLibraryPage";
 import CharacterLibrary from "../components/CharacterLibrary";
 import StageList from "../components/StageList";
+import UploadPanel from "../components/UploadPanel";
 import { draft, job, mockFetch } from "./fixtures";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 const P = "p".repeat(32);
 const J = "j".repeat(32);
@@ -68,6 +74,105 @@ describe("Project dashboard", () => {
 });
 
 describe("Project detail + upload", () => {
+  const project: Project = {
+    project_id: P,
+    name: "Imported dialogue",
+    description: "",
+    target_language: "hi",
+    settings: { source_language: null, mix_mode: "preserve_background", translation_engine: null, review_enabled: null },
+    status: "active",
+    created_at: "2026-10-30T10:00:00Z",
+    updated_at: "2026-10-30T10:00:00Z",
+  };
+
+  const uploaded: VideoUploadResponse = {
+    project_id: P,
+    video_id: "v".repeat(32),
+    job_id: J,
+    status: "queued",
+    video: {
+      video_id: "v".repeat(32),
+      project_id: P,
+      title: "episode",
+      original_filename: "episode.mp4",
+      size_bytes: 10,
+      duration: 1,
+      width: 320,
+      height: 240,
+      fps: 25,
+      job_ids: [J],
+      current_job_id: J,
+      created_at: "2026-10-30T10:00:00Z",
+      updated_at: "2026-10-30T10:00:00Z",
+      job: null,
+    },
+  };
+
+  const importJson = {
+    format: "hindi-dialogue-import",
+    version: 1,
+    language: "hi",
+    timebase: "seconds",
+    segments: [{ index: 1, start: 0.5, end: 1.5, translated_text: "नमस्ते" }],
+  };
+
+  it("previews and confirms pasted JSON before sending it with the upload", async () => {
+    const upload = vi.spyOn(videoApi, "uploadResumable").mockReturnValue({
+      promise: Promise.resolve(uploaded),
+      abort: vi.fn(),
+    });
+    const onUploaded = vi.fn();
+    render(<UploadPanel project={project} onUploaded={onUploaded} />);
+    await userEvent.upload(screen.getByTestId("video-input"), new File(["video"], "episode.mp4", { type: "video/mp4" }));
+    fireEvent.change(screen.getByLabelText("Paste Hindi dialogue JSON"), {
+      target: { value: JSON.stringify(importJson) },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Preview import" }));
+    expect(await screen.findByLabelText("Imported dialogue preview")).toHaveTextContent("0.500s–1.500s");
+    expect(screen.getByLabelText("Imported dialogue preview")).toHaveTextContent("नमस्ते");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm import" }));
+    await userEvent.click(screen.getByRole("button", { name: "Upload & analyze imported dialogue" }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(upload).toHaveBeenCalledWith(
+      P,
+      expect.any(File),
+      expect.objectContaining({ mix_mode: "preserve_background" }),
+      expect.any(Function),
+      expect.any(Function),
+      expect.objectContaining(importJson),
+    );
+    expect(onUploaded).toHaveBeenCalledWith(uploaded);
+  });
+
+  it("does not send an import when the user cancels its preview", async () => {
+    const upload = vi.spyOn(videoApi, "uploadResumable").mockReturnValue({
+      promise: Promise.resolve(uploaded),
+      abort: vi.fn(),
+    });
+    render(<UploadPanel project={project} onUploaded={vi.fn()} />);
+    await userEvent.upload(screen.getByTestId("video-input"), new File(["video"], "episode.mp4", { type: "video/mp4" }));
+    fireEvent.change(screen.getByLabelText("Paste Hindi dialogue JSON"), {
+      target: { value: JSON.stringify(importJson) },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Preview import" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel import" }));
+    await userEvent.click(screen.getByRole("button", { name: "Upload & analyze" }));
+
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(upload.mock.calls[0][5]).toBeUndefined();
+  });
+
+  it("loads a JSON file for preview", async () => {
+    render(<UploadPanel project={project} onUploaded={vi.fn()} />);
+    const dialogueFile = new File([""], "episode-dialogue.json", { type: "application/json" });
+    Object.defineProperty(dialogueFile, "text", { value: async () => JSON.stringify(importJson) });
+    await userEvent.upload(screen.getByLabelText("Choose Hindi dialogue JSON file"), dialogueFile);
+    await userEvent.click(screen.getByRole("button", { name: "Preview import" }));
+
+    expect(await screen.findByLabelText("Imported dialogue preview")).toHaveTextContent("नमस्ते");
+  });
+
   it("rejects unsupported files before uploading", async () => {
     mockFetch({
       "GET /api/v1/projects/p+": () => ({ body: { ...summary(), videos: [], speakers: [] } }),

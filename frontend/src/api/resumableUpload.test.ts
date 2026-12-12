@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./client";
+import type { HindiDialogueImport } from "./dialogueImport";
 import { uploadResumable } from "./resumableUpload";
 
 class FakeXHR {
@@ -151,6 +152,28 @@ describe("resumable video upload", () => {
     expect(sent).toEqual([{ offset: 0, size: 3 }, { offset: 3, size: 3 }, { offset: 6, size: 1 }]);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
     expect(backend.fetchMock.mock.calls.map((call) => call[1]?.method ?? "GET")).toEqual(["POST", "POST"]);
+  });
+
+  it("sends confirmed dialogue import metadata with upload initialization", async () => {
+    const backend = installBackend(3);
+    const dialogueImport: HindiDialogueImport = {
+      format: "hindi-dialogue-import",
+      version: 1,
+      language: "hi",
+      timebase: "seconds",
+      segments: [{ index: 1, start: 0.5, end: 2.5, translated_text: "नमस्ते दुनिया" }],
+    };
+    FakeXHR.onSend = (xhr) => {
+      const body = xhr.body as Blob;
+      const offset = offsetOf(xhr);
+      backend.received = offset + body.size;
+      xhr.respond(200, { received: backend.received, size_bytes: 3 });
+    };
+    const handle = uploadResumable("p".repeat(32), file(3), {}, undefined, undefined, { chunkBytes: 3 }, dialogueImport);
+
+    await expect(handle.promise).resolves.toMatchObject({ job_id: "j" });
+    const initBody = JSON.parse(String(backend.fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    expect(initBody.dialogue_import).toEqual(dialogueImport);
   });
 
   it("resynchronizes after a network reset", async () => {

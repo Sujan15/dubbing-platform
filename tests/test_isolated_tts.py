@@ -13,6 +13,7 @@ from __future__ import annotations
 import io
 import json
 import queue
+import subprocess
 import threading
 from collections import deque
 from pathlib import Path
@@ -21,7 +22,7 @@ import numpy as np
 import pytest
 
 from backend.app.config import TTSEngine
-from backend.services.tts import isolated
+from backend.services.tts import isolated, worker
 from backend.services.tts.base import EngineMetadata, TTSEngineError, VoiceSpec
 
 
@@ -112,10 +113,13 @@ def make_proxy(engine=TTSEngine.PARLER):
 
     proxy = object.__new__(isolated.IsolatedEngine)
     proxy.engine = engine
+    proxy.settings = FakeSettings()
     proxy._timeout = 60
     proxy._lock = threading.Lock()
     proxy._stderr_lock = threading.Lock()
     proxy._stderr_tail = deque(maxlen=isolated._STDERR_TAIL_SIZE)
+    proxy._stdout_noise_lock = threading.Lock()
+    proxy._stdout_noise = deque(maxlen=20)
     proxy._stdout_queue = queue.Queue()
     proxy._proc = FakeProcess()
     return proxy
@@ -183,7 +187,7 @@ def test_call_accepts_valid_prefixed_protocol_response():
     assert proxy._proc.stdin.written
 
 
-def test_call_ignores_non_protocol_stdout():
+def test_call_reports_non_protocol_stdout_without_corrupting_protocol(caplog):
     proxy = make_proxy()
 
     proxy._stdout_queue.put("third-party startup message\n")
@@ -196,6 +200,8 @@ def test_call_ignores_non_protocol_stdout():
     reply = proxy._call({"op": "metadata"})
 
     assert reply["value"] == "ready"
+    assert "unexpected non-protocol stdout" in caplog.text
+    assert "third-party startup message" in caplog.text
 
 
 def test_call_rejects_worker_error_response():
@@ -212,6 +218,70 @@ def test_call_rejects_worker_error_response():
 
     with pytest.raises(TTSEngineError, match="model initialization failed"):
         proxy._call({"op": "metadata"})
+
+
+def test_call_includes_worker_traceback_from_error_response():
+    proxy = make_proxy()
+    proxy._proc.returncode = 1
+    traceback_text = "Traceback (most recent call last):\nRuntimeError: model load failed"
+    proxy._stdout_queue.put(
+        isolated._PROTOCOL_PREFIX
+        + json.dumps({
+            "ok": False,
+            "error": "RuntimeError: model load failed",
+            "traceback": traceback_text,
+        })
+        + "\n"
+    )
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "metadata"})
+
+    assert traceback_text in str(error.value)
+    assert "exit code: 1" in str(error.value)
+
+
+def test_call_drains_startup_error_queued_after_process_exit():
+    proxy = make_proxy()
+    proxy._proc.returncode = 1
+    traceback_text = "Traceback (most recent call last):\nMemoryError: startup"
+    response = (
+        isolated._PROTOCOL_PREFIX
+        + json.dumps({
+            "ok": False,
+            "error": "MemoryError: startup",
+            "traceback": traceback_text,
+        })
+        + "\n"
+    )
+
+    def publish_response():
+        threading.Event().wait(0.05)
+        proxy._stdout_queue.put(response)
+
+    reader = threading.Thread(target=publish_response)
+    reader.start()
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "metadata"})
+
+    reader.join(timeout=1)
+    assert traceback_text in str(error.value)
+
+
+def test_call_redacts_worker_credentials_from_diagnostics(monkeypatch):
+    secret = "hf-sensitive-test-token"
+    monkeypatch.setenv("HF_TOKEN", secret)
+    proxy = make_proxy()
+    proxy._proc.returncode = 1
+    proxy._stderr_tail.append(f"Authorization failed for {secret}")
+    proxy._stdout_queue.put(None)
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "metadata"})
+
+    assert secret not in str(error.value)
+    assert "[REDACTED]" in str(error.value)
 
 
 def test_call_rejects_malformed_protocol_json():
@@ -252,11 +322,57 @@ def test_call_rejects_unexpected_worker_exit():
 
 def test_call_times_out_and_terminates_worker():
     proxy = make_proxy()
+    proxy._stderr_tail.append("worker is still initializing")
 
-    with pytest.raises(TTSEngineError, match="timed out"):
+    with pytest.raises(TTSEngineError) as error:
         proxy._call({"op": "metadata"}, timeout=1)
 
     assert proxy._proc.terminated
+    assert "timed out" in str(error.value)
+    assert "exit code: 0" in str(error.value)
+    assert "worker is still initializing" in str(error.value)
+
+
+def test_call_reports_exit_code_and_complete_stderr_after_stdout_eof():
+    proxy = make_proxy()
+    proxy._proc.returncode = 3221225477
+    proxy._stderr_tail.extend(
+        ["Traceback (most recent call last):"]
+        + [f"frame {index}" for index in range(15)]
+        + ["RuntimeError: native worker failure"]
+    )
+    proxy._stdout_queue.put(None)
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "metadata"})
+
+    message = str(error.value)
+    assert "3221225477" in message
+    assert "Traceback (most recent call last):" in message
+    assert "RuntimeError: native worker failure" in message
+
+
+def test_call_terminates_worker_that_stays_alive_after_stdout_eof():
+    class ProcessThatStaysAlive(FakeProcess):
+        def wait(self, timeout=None):
+            if self.returncode is None:
+                raise subprocess.TimeoutExpired("worker", timeout)
+            return self.returncode
+
+        def terminate(self):
+            self.terminated = True
+            self.returncode = -15
+
+    proxy = make_proxy()
+    proxy._proc = ProcessThatStaysAlive()
+    proxy._stdout_queue.put(None)
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "metadata"})
+
+    assert proxy._proc.terminated is True
+    assert "still running" in str(error.value)
+    assert "-15" in str(error.value)
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +523,7 @@ def test_serve_reports_startup_failure(monkeypatch):
 
     def failing_engine_class(engine):
         def factory(settings, device):
-            raise RuntimeError("fake model startup failure")
+            raise MemoryError("fake model startup failure")
 
         return factory
 
@@ -432,6 +548,63 @@ def test_serve_reports_startup_failure(monkeypatch):
     assert len(responses) == 1
     assert responses[0]["ok"] is False
     assert "fake model startup failure" in responses[0]["error"]
+    assert "Traceback (most recent call last):" in responses[0]["traceback"]
+    assert "MemoryError" in responses[0]["traceback"]
+
+
+def test_serve_keeps_startup_prints_off_protocol_stdout(
+    monkeypatch,
+    fake_worker_environment,
+):
+    import backend.services.tts as tts_package
+
+    def noisy_engine_class(engine):
+        def factory(settings, device):
+            print("model initialization diagnostic")
+            return FakeInnerEngine(engine)
+
+        return factory
+
+    monkeypatch.setattr(tts_package, "engine_class", noisy_engine_class)
+    monkeypatch.setattr(
+        isolated.sys,
+        "stdin",
+        io.StringIO('{"op":"metadata"}\n{"op":"quit"}\n'),
+    )
+
+    captured_stdout = io.StringIO()
+    captured_stderr = io.StringIO()
+    monkeypatch.setattr(isolated.sys, "stdout", captured_stdout)
+    monkeypatch.setattr(isolated.sys, "stderr", captured_stderr)
+
+    result = isolated.serve(
+        engine=TTSEngine.PARLER,
+        device="cpu",
+        data_dir=None,
+    )
+
+    assert result == 0
+    assert "model initialization diagnostic" in captured_stderr.getvalue()
+    assert all(
+        line.startswith(isolated._PROTOCOL_PREFIX)
+        for line in captured_stdout.getvalue().splitlines()
+    )
+
+
+def test_worker_main_prints_full_startup_traceback(monkeypatch, capsys):
+    monkeypatch.setattr(worker.sys, "argv", ["worker", "--engine", "parler"])
+
+    def fail_worker(**kwargs):
+        raise RuntimeError("worker bootstrap failed")
+
+    monkeypatch.setattr(worker, "serve", fail_worker)
+
+    result = worker.main()
+    stderr = capsys.readouterr().err
+
+    assert result == 1
+    assert "Traceback (most recent call last):" in stderr
+    assert "RuntimeError: worker bootstrap failed" in stderr
 
 
 # ---------------------------------------------------------------------------

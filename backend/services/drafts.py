@@ -161,27 +161,38 @@ class DraftPatch(BaseModel):
 
 # ------------------------------------------------------------------------------- build
 def build_draft(*, job_id: str, project_id: str, video_id: str, analysis, mix_mode: MixMode,
-                settings: Settings, bank: DefaultVoiceBank) -> DraftManifest:
+                settings: Settings, bank: DefaultVoiceBank, default_voice_id: Optional[str] = None) -> DraftManifest:
     """Create the first draft from an ``AnalysisResult``."""
     words = [w for s in analysis.transcript.get("segments", []) for w in (s.get("words") or [])]
     segments = []
     for b in analysis.blocks:
-        probs = [w["probability"] for w in words
-                 if "probability" in w and w["start"] < b["end"] and w["end"] > b["start"]]
+        imported = b["id"] in analysis.imported_segment_ids
+        confidence_start = b.get("source_start", b["start"])
+        confidence_end = b.get("source_end", b["end"])
+        probs = [] if imported else [
+            w["probability"] for w in words
+            if "probability" in w and w["start"] < confidence_end and w["end"] > confidence_start
+        ]
         text = analysis.translations.get(b["id"], "")
+        # An empty machine translation marks imported Hindi as locked against generation-time refinement.
         segments.append(DraftSegment(
             segment_id=b["id"], start=b["start"], end=b["end"], original_text=b["text"], translated_text=text,
-            machine_translation=text, speaker_id=b["speaker"],
+            machine_translation="" if b["id"] in analysis.imported_segment_ids else text,
+            speaker_id=b["speaker"],
             confidence=round(sum(probs) / len(probs), 3) if probs else None,
             speaker_confidence=b.get("speaker_confidence")))
+    imported = bool(analysis.imported_segment_ids)
     labels = sorted({b["speaker"] for b in analysis.blocks})
     speakers = []
     for i, label in enumerate(labels):
-        prof = analysis.profiles.get(label) or {}
+        prof = {} if imported else analysis.profiles.get(label) or {}
         usable = float(prof.get("available_seconds", 0.0))
-        spk = DraftSpeaker(speaker_id=label, display_name=f"Speaker {i + 1}", color=i, origin_labels=[label],
+        display_name = "Unassigned speaker" if label == "UNASSIGNED" else f"Speaker {i + 1}"
+        spk = DraftSpeaker(speaker_id=label, display_name=display_name, color=i,
+                           origin_labels=[] if imported else [label],
                            usable_reference_duration=round(usable, 2), reference_available=bool(prof.get("reference")),
-                           voice_source=VoiceSource.CAST, engine=TTSEngine.PARLER)
+                           voice_source=VoiceSource.CAST, engine=TTSEngine.PARLER,
+                           voice_id=default_voice_id if imported else None)
         speakers.append(spk)
     ts = now()
     draft = DraftManifest(job_id=job_id, project_id=project_id, video_id=video_id,

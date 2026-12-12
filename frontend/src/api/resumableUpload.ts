@@ -1,4 +1,5 @@
 import { ApiError, putBlob, request, type UploadHandle } from "./client";
+import type { HindiDialogueImport } from "./dialogueImport";
 import type { UploadOptions } from "./index";
 import type { VideoUploadResponse } from "./types";
 
@@ -51,6 +52,7 @@ export function uploadResumable(
   onProgress?: (fraction: number) => void,
   onRetrying?: (retrying: boolean) => void,
   config: ResumableUploadConfig = {},
+  dialogueImport?: HindiDialogueImport,
 ): UploadHandle<VideoUploadResponse> {
   const controller = new AbortController();
   const maxRetries = config.maxRetries ?? 6;
@@ -76,7 +78,12 @@ export function uploadResumable(
       const base = `/projects/${encode(projectId)}/uploads`;
       const session = await request<UploadSession>(base, {
         method: "POST",
-        json: { filename: file.name, size_bytes: file.size, ...opts },
+        json: {
+          filename: file.name,
+          size_bytes: file.size,
+          ...opts,
+          ...(dialogueImport ? { dialogue_import: dialogueImport } : {}),
+        },
       });
       uploadId = session.upload_id;
       if (aborted) {

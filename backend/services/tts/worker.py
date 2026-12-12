@@ -42,7 +42,9 @@ Heavy model inference runs in this child process, not in the API process.
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
+import traceback
 
 from backend.app.config import TTSEngine
 from backend.services.tts.isolated import serve
@@ -83,6 +85,12 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     """Parse arguments and start the isolated worker."""
 
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
+
     parser = build_parser()
 
     args = parser.parse_args()
@@ -101,11 +109,9 @@ def main() -> int:
     except KeyboardInterrupt:
         return 130
 
-    except Exception as exc:
-        print(
-            f"TTS worker startup error: {type(exc).__name__}: {exc}",
+    except Exception:
+        traceback.print_exc(
             file=sys.stderr,
-            flush=True,
         )
 
         return 1

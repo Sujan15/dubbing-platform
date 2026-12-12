@@ -19,6 +19,7 @@ from starlette.requests import ClientDisconnect
 from backend.app.api import VideoUploadResponse, _options, _register_video, _store
 from backend.app.config import ALLOWED_VIDEO_EXTENSIONS, MixMode, TranslationEngine
 from backend.app.jobs import JobOptionsModel
+from backend.services.dialogue_import import HindiDialogueImport
 from backend.services.media import MediaError
 from backend.services.storage import atomic_write_json, new_id, now, read_json, require_entity_id
 
@@ -46,6 +47,7 @@ class UploadInit(BaseModel):
     min_speakers: Optional[int] = Field(None, ge=1, le=20)
     max_speakers: Optional[int] = Field(None, ge=1, le=20)
     episode_number: Optional[int] = Field(None, ge=0, le=10000)
+    dialogue_import: Optional[HindiDialogueImport] = None
 
 
 def _session_root(request: Request) -> Path:
@@ -172,6 +174,8 @@ def init_upload(project_id: str, body: UploadInit, request: Request) -> dict:
         "episode_number": body.episode_number,
         "options": options.model_dump(mode="json"),
     }
+    if body.dialogue_import is not None:
+        metadata["dialogue_import"] = body.dialogue_import.model_dump(mode="json")
     try:
         atomic_write_json(directory / "meta.json", metadata)
     except BaseException:
@@ -315,7 +319,8 @@ async def complete_upload(project_id: str, upload_id: str, request: Request) -> 
         options = JobOptionsModel.model_validate(metadata["options"])
         response = _register_video(request, project, video_id, metadata["filename"], destination,
                                    int(metadata["size_bytes"]), info, options, metadata.get("title"),
-                                   metadata.get("episode_number"), job_id)
+                                   metadata.get("episode_number"), job_id,
+                                   dialogue_import=metadata.get("dialogue_import"))
         atomic_write_json(done_path, response)
         return response
     except BaseException:
