@@ -46,6 +46,10 @@ class DraftSegment(BaseModel):
     translated_text: str
     machine_translation: str
     speaker_id: str
+    emotion: str = "neutral"
+    parler_cue: Optional[str] = None
+    chatterbox_exaggeration: Optional[float] = Field(None, ge=0.25, le=1.5)
+    chatterbox_cfg: Optional[float] = Field(None, ge=0.3, le=0.8)
     confidence: Optional[float] = None
     speaker_confidence: Optional[float] = None   # v3: diarization attribution confidence (0..1)
     review_status: SegmentReviewStatus = SegmentReviewStatus.PENDING
@@ -115,6 +119,8 @@ class SegmentPatch(BaseModel):
     translated_text: Optional[str] = None
     original_text: Optional[str] = None
     speaker_id: Optional[str] = None
+    parler_cue: Optional[str] = Field(None, max_length=1000)
+    chatterbox_exaggeration: Optional[float] = Field(None, ge=0.25, le=1.5)
     start: Optional[float] = Field(None, ge=0)
     end: Optional[float] = Field(None, ge=0)
     review_status: Optional[SegmentReviewStatus] = None
@@ -179,6 +185,10 @@ def build_draft(*, job_id: str, project_id: str, video_id: str, analysis, mix_mo
             segment_id=b["id"], start=b["start"], end=b["end"], original_text=b["text"], translated_text=text,
             machine_translation="" if b["id"] in analysis.imported_segment_ids else text,
             speaker_id=b["speaker"],
+            emotion=b.get("emotion", "neutral") or "neutral",
+            parler_cue=b.get("parler_cue"),
+            chatterbox_exaggeration=b.get("chatterbox_exaggeration"),
+            chatterbox_cfg=b.get("chatterbox_cfg"),
             confidence=round(sum(probs) / len(probs), 3) if probs else None,
             speaker_confidence=b.get("speaker_confidence")))
     imported = bool(analysis.imported_segment_ids)
@@ -342,6 +352,10 @@ def apply_patch(draft: DraftManifest, patch: DraftPatch, profiles: dict, setting
             seg.translated_text = sp.translated_text.strip()
         if sp.original_text is not None:
             seg.original_text = sp.original_text.strip()
+        if "parler_cue" in sp.model_fields_set:
+            seg.parler_cue = sp.parler_cue
+        if "chatterbox_exaggeration" in sp.model_fields_set:
+            seg.chatterbox_exaggeration = sp.chatterbox_exaggeration
         start = sp.start if sp.start is not None else seg.start
         end = sp.end if sp.end is not None else seg.end
         if end - start < MIN_SEGMENT_SECONDS or end > d.media_duration + 0.01:
@@ -432,7 +446,11 @@ def validate_for_confirm(draft: DraftManifest, library_ids: set[str], bank: Defa
 
 def to_generation_inputs(draft: DraftManifest) -> tuple[list[dict], dict[str, str], dict[str, VoiceRequest], set[str], dict[str, str]]:
     """(blocks, translations, voice requests, locked ids, diarization-label -> final speaker map)."""
-    blocks = [{"id": s.segment_id, "start": s.start, "end": s.end, "speaker": s.speaker_id, "text": s.original_text}
+    blocks = [{
+        "id": s.segment_id, "start": s.start, "end": s.end, "speaker": s.speaker_id, "text": s.original_text,
+        "emotion": s.emotion, "parler_cue": s.parler_cue,
+        "chatterbox_exaggeration": s.chatterbox_exaggeration, "chatterbox_cfg": s.chatterbox_cfg,
+    }
               for s in sorted(draft.segments, key=lambda s: s.start)]
     translations = {s.segment_id: s.translated_text for s in draft.segments}
     locked = {s.segment_id for s in draft.segments

@@ -144,12 +144,13 @@ export const voiceApi = {
     sample_text?: string;
     reference_transcript?: string;
   }) => request<VoiceProfile>("/voice-library", { method: "POST", json: body }),
+  remove: (id: string) => request<void>(`/voice-library/${enc(id)}`, { method: "DELETE" }),
   update: (id: string, body: { active?: boolean; voice_description_prompt?: string; description?: string }) =>
     request<VoiceProfile>(`/voice-library/${enc(id)}`, { method: "PATCH", json: body }),
-  uploadReference: (id: string, file: File, transcript: string) => {
+  uploadReference: (id: string, file: File, transcript = "") => {
     const form = new FormData();
     form.append("file", file);
-    form.append("transcript", transcript);
+    if (transcript) form.append("transcript", transcript);
     return upload<VoiceProfile>(`/voice-library/${enc(id)}/reference`, form).promise;
   },
   audition: (id: string, text: string) =>

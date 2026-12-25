@@ -21,12 +21,14 @@ from backend.services.tts.base import (  # noqa: F401  (re-exported)
     params_hash,
     text_hash,
 )
+from backend.services.tts.chatterbox import ChatterboxEngine
 from backend.services.tts.indicf5 import IndicF5Engine
 from backend.services.tts.parler import ParlerEngine
 
 _REGISTRY: dict[TTSEngine, type[BaseTTSEngine]] = {
     TTSEngine.INDICF5: IndicF5Engine,
     TTSEngine.PARLER: ParlerEngine,
+    TTSEngine.CHATTERBOX: ChatterboxEngine,
 }
 
 
@@ -45,7 +47,11 @@ def engine_class(engine: TTSEngine) -> type[BaseTTSEngine]:
 
 
 def isolated_python(settings: Settings, engine: TTSEngine) -> Optional[str]:
-    return {TTSEngine.INDICF5: settings.indicf5_python, TTSEngine.PARLER: settings.parler_python}.get(engine)
+    return {
+        TTSEngine.INDICF5: settings.indicf5_python,
+        TTSEngine.PARLER: settings.parler_python,
+        TTSEngine.CHATTERBOX: settings.chatterbox_python,
+    }.get(engine)
 
 
 def load_engine(settings: Settings, device: str, engine: TTSEngine) -> BaseTTSEngine:

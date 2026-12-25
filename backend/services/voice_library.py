@@ -1,6 +1,6 @@
 # hindi-dubbing-platform/backend/services/voice_library.py
 
-"""Voice Library for IndicF5 clone voices and Parler cast presets.
+"""Voice Library for reference-conditioned clones and prompt-conditioned cast presets.
 
 Layout under ``VOICE_LIBRARY_DIR``::
 
@@ -161,7 +161,7 @@ class VoiceRecord(BaseModel):
     gender: Optional[str] = None
     description: str = ""
     catalog_slot: Optional[str] = None
-    # reference-conditioned engine (IndicF5 clone)
+    # reference-conditioned engines
     reference_available: bool = False
     reference_transcript: Optional[str] = None
     reference_language: str = TARGET_LANGUAGE
@@ -301,6 +301,7 @@ class VoiceLibrary:
         model_id, revision = {
             TTSEngine.INDICF5: (self.s.indicf5_model, self.s.indicf5_revision),
             TTSEngine.PARLER: (self.s.parler_model, self.s.parler_revision),
+            TTSEngine.CHATTERBOX: ("ResembleAI/chatterbox", None),
         }[engine]
         return model_id, revision, {"license": caps.license, "commercial_use": caps.commercial_use}
 
@@ -378,6 +379,8 @@ class VoiceLibrary:
                 raise ValidationFailed(f"{v.engine.value} voices are prompt-conditioned and take no reference audio")
             if caps.needs_reference_transcript and not (transcript or v.reference_transcript or "").strip():
                 raise ValidationFailed(f"{v.engine.value} needs the transcript of the reference recording")
+            if v.engine == TTSEngine.CHATTERBOX and src.suffix.lower() != ".wav":
+                raise ValidationFailed("Chatterbox reference audio must be a WAV file.")
             d = self.voice_dir(voice_id)
             final = d / "reference.wav"
             if final.is_file() and not replace:
@@ -385,6 +388,16 @@ class VoiceLibrary:
             staged = d / "reference.incoming.wav"
             try:
                 report = normalize_reference(self.ff, src, staged, self.s)
+                if v.engine == TTSEngine.CHATTERBOX and not 6.0 <= report.duration_seconds <= 12.0:
+                    raise ValidationFailed(
+                        f"Chatterbox reference audio must be 6-12 seconds long "
+                        f"(received {report.duration_seconds:.1f}s)."
+                    )
+                if v.engine == TTSEngine.CHATTERBOX and report.speech_seconds < 6.0:
+                    raise ValidationFailed(
+                        f"Chatterbox reference audio needs at least 6 seconds of clean speech "
+                        f"(detected {report.speech_seconds:.1f}s)."
+                    )
                 if final.is_file():
                     hist = d / "history"
                     hist.mkdir(exist_ok=True)

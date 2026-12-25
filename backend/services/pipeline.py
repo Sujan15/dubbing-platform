@@ -27,7 +27,7 @@ import sys
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Iterator, Optional
 
@@ -84,6 +84,55 @@ class DialogueSegment(BaseModel):
     # Optional additions (project/review jobs); absent values keep old consumers working.
     speaker_display_name: Optional[str] = None
     voice_source: Optional[str] = None
+    emotion: str = "neutral"
+    parler_cue: Optional[str] = None
+    chatterbox_exaggeration: Optional[float] = None
+    chatterbox_cfg: Optional[float] = None
+
+
+_PARLER_EMOTION_CUES = {
+    "angry": "speaking angrily with intense energy and raised pitch",
+    "desperate": "speaking with trembling urgency and distress",
+    "fearful": "speaking nervously with an anxious, hushed tone",
+    "sad": "speaking softly with sorrow",
+    "heroic": "speaking boldly with strong confidence",
+    "stern": "speaking firmly with controlled authority",
+    "curious": "speaking with attentive curiosity and lifted intonation",
+}
+_CHATTERBOX_EMOTION_EXAGGERATION = {
+    "neutral": 0.5,
+    "curious": 0.65,
+    "sad": 0.65,
+    "stern": 0.8,
+    "heroic": 0.8,
+    "angry": 1.0,
+    "fearful": 1.0,
+    "desperate": 1.0,
+}
+_HIGH_EMOTIONS = {"stern", "heroic", "angry", "fearful", "desperate"}
+
+
+def _condition_segment_voice(spec: VoiceSpec, block: dict) -> VoiceSpec:
+    emotion = (block.get("emotion") or "neutral").strip().lower()
+    if spec.engine == TTSEngine.PARLER:
+        cue = (block.get("parler_cue") or _PARLER_EMOTION_CUES.get(emotion, "")).strip()
+        if cue:
+            base_prompt = (spec.voice_prompt or "").rstrip()
+            return replace(spec, voice_prompt=f"{base_prompt} {cue}".strip())
+    elif spec.engine == TTSEngine.CHATTERBOX:
+        parameters = dict(spec.generation_parameters or {})
+        parameters["chatterbox_exaggeration"] = (
+            block["chatterbox_exaggeration"]
+            if block.get("chatterbox_exaggeration") is not None
+            else _CHATTERBOX_EMOTION_EXAGGERATION.get(emotion, 0.5)
+        )
+        parameters["chatterbox_cfg"] = (
+            block["chatterbox_cfg"]
+            if block.get("chatterbox_cfg") is not None
+            else 0.4 if emotion in _HIGH_EMOTIONS else 0.5
+        )
+        return replace(spec, generation_parameters=parameters)
+    return spec
 
 
 @dataclass
@@ -449,8 +498,14 @@ class DubbingPipeline:
         lang_name = SUPPORTED_SOURCE_LANGUAGES.get(plan.source_language, plan.source_language)
         specs = {spk: rv.spec for spk, rv in resolved.items()}
         voice_keys = {spk: self._spec_key(spec) for spk, spec in specs.items()}
-        plan_key = {"lines": [[b["id"], b["start"], b["end"], b["speaker"], plan.translations[b["id"]],
-                               b["id"] in plan.locked] for b in blocks],
+        plan_key = {"lines": [{
+                        "id": b["id"], "start": b["start"], "end": b["end"], "speaker": b["speaker"],
+                        "text": plan.translations[b["id"]], "locked": b["id"] in plan.locked,
+                        "engine": specs[b["speaker"]].engine.value, "emotion": b.get("emotion") or "neutral",
+                        "parler_cue": b.get("parler_cue"),
+                        "chatterbox_exaggeration": b.get("chatterbox_exaggeration"),
+                        "chatterbox_cfg": b.get("chatterbox_cfg"),
+                    } for b in blocks],
                     "refs": voice_keys}
         syn_params = {"lang": TARGET_LANGUAGE, "engines": self._engine_pins(specs),
                       "translation": engine_fingerprint(options.translation_engine, self.s),
@@ -564,6 +619,8 @@ class DubbingPipeline:
                 pins["indicf5"] = [self.s.indicf5_model, self.s.indicf5_revision]
             elif spec.engine == TTSEngine.PARLER:
                 pins["parler"] = [self.s.parler_model, self.s.parler_revision]
+            elif spec.engine == TTSEngine.CHATTERBOX:
+                pins["chatterbox"] = ["ResembleAI/chatterbox", None]
             else:
                 raise PipelineError(f"TTS engine '{spec.engine.value}' has been removed.")
         return pins
@@ -899,11 +956,20 @@ class DubbingPipeline:
                         window = max(original, window_end - b["start"])
                         spec = specs[spk]
                         text = translations[b["id"]]
+                        emotion = b.get("emotion") or "neutral"
+                        parler_cue = b.get("parler_cue")
+                        chatterbox_exaggeration = b.get("chatterbox_exaggeration")
+                        chatterbox_cfg = b.get("chatterbox_cfg")
+                        segment_spec = _condition_segment_voice(spec, b)
                         text_locked = b["id"] in locked
                         supports_speed = getattr(getattr(engine, "capabilities", None), "supports_speed", True)
                         history, refines, tts_speed = [], 0, 1.0
                         while True:
-                            raw, cache_hit = self._tts_cached(engine, tts_cache, text, spec, b["id"], tts_speed)
+                            raw, cache_hit = self._tts_cached(
+                                engine, tts_cache, text, segment_spec, b["id"], tts_speed,
+                                {"emotion": emotion, "parler_cue": parler_cue,
+                                 "chatterbox_exaggeration": chatterbox_exaggeration, "chatterbox_cfg": chatterbox_cfg},
+                            )
                             generated = sf.info(os.fspath(raw)).duration
                             ratio = generated / max(window, 1e-3)
                             history.append({"text": text, "generated": round(generated, 3), "ratio": round(ratio, 4),
@@ -966,6 +1032,8 @@ class DubbingPipeline:
                             original_duration=round(original, 3), generated_duration=round(final_duration, 3),
                             speed_ratio=round(tempo, 4),
                             speaker_display_name=m.get("name"), voice_source=m.get("source"),
+                            emotion=emotion, parler_cue=parler_cue,
+                            chatterbox_exaggeration=chatterbox_exaggeration, chatterbox_cfg=chatterbox_cfg,
                         ).model_dump())
                         report.append({"segment_id": b["id"], "speaker_id": spk, "status": status,
                                        "refine_attempts": refines, "text_locked": text_locked,
@@ -979,10 +1047,13 @@ class DubbingPipeline:
                         runs.append({"segment_id": b["id"], "speaker_id": spk, "character_id": m.get("character_id"),
                                      "voice_profile_id": m.get("voice_profile_id"), "voice_id": m.get("voice_id"),
                                      "engine": engine_name.value, "model_id": model_id, "model_revision": model_revision,
-                                     "generation_parameters": spec.generation_parameters or {},
+                                     "generation_parameters": segment_spec.generation_parameters or {},
                                      "text_hash": text_hash(text),
                                      "reference_hash": self._digest(spec.reference_path) if spec.reference_path else None,
-                                     "voice_prompt": spec.voice_prompt, "seed": spec.seed,
+                                     "voice_prompt": segment_spec.voice_prompt, "seed": spec.seed,
+                                     "emotion": emotion, "parler_cue": parler_cue,
+                                     "chatterbox_exaggeration": chatterbox_exaggeration,
+                                     "chatterbox_cfg": chatterbox_cfg,
                                      "random_seed": int(hashlib.sha256(b["id"].encode()).hexdigest()[:8], 16),
                                      "generated_audio_path": clip_path.relative_to(out).as_posix(),
                                      "generation_status": "cached" if cache_hit else "generated",
@@ -1011,12 +1082,15 @@ class DubbingPipeline:
         })
 
     def _tts_cached(self, engine: BaseTTSEngine, cache: Path, text: str, spec: VoiceSpec, seg_id: str,
-                    speed: float = 1.0) -> tuple[Path, bool]:
+                    speed: float = 1.0, cache_context: Optional[dict] = None) -> tuple[Path, bool]:
         """Per-line cache keyed by *everything* that changes the audio. Returns (path, was_cache_hit).
 
         Cache entries include the complete engine, model, voice, and generation configuration."""
         ref_digest = self._digest(spec.reference_path) if spec.reference_path else None
-        key_src: dict = {"text": text, "voice": spec.cache_fingerprint(ref_digest), "engine": engine.fingerprint, "v": 2}
+        key_src: dict = {
+            "text": text, "voice": spec.cache_fingerprint(ref_digest), "engine": engine.engine.value,
+            "engine_fingerprint": engine.fingerprint, "segment_emotion": cache_context or {}, "v": 3,
+        }
         if speed != 1.0:
             key_src["speed"] = speed
         key = hashlib.sha256(json.dumps(key_src, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:24]

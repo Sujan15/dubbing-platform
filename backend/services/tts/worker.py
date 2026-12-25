@@ -63,6 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=[
             TTSEngine.PARLER.value,
             TTSEngine.INDICF5.value,
+            TTSEngine.CHATTERBOX.value,
         ],
         help="TTS engine to load.",
     )

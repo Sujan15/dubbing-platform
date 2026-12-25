@@ -3,11 +3,15 @@ export interface HindiDialogueSegmentImport {
   start: number;
   end: number;
   translated_text: string;
+  emotion?: string;
+  parler_cue?: string | null;
+  chatterbox_exaggeration?: number | null;
+  chatterbox_cfg?: number | null;
 }
 
 export interface HindiDialogueImport {
   format: "hindi-dialogue-import";
-  version: 1;
+  version: number;
   language: "hi";
   timebase: "seconds";
   source?: string;
@@ -31,7 +35,8 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
   }
   if (!isRecord(value)
     || value.format !== "hindi-dialogue-import"
-    || value.version !== 1
+    || typeof value.version !== "number"
+    || !Number.isInteger(value.version)
     || value.language !== "hi"
     || value.timebase !== "seconds"
     || (value.source !== undefined && (typeof value.source !== "string" || value.source.length > 120))
@@ -39,7 +44,7 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
     || value.segments.length === 0
     || value.segments.length > 100000
     || Object.keys(value).some((key) => !["format", "version", "language", "timebase", "source", "segments"].includes(key))) {
-    throw new Error('Expected format "hindi-dialogue-import", version 1, language "hi", timebase "seconds", and at least one segment.');
+    throw new Error('Expected format "hindi-dialogue-import", an integer version, language "hi", timebase "seconds", and at least one segment.');
   }
 
   const segments: HindiDialogueSegmentImport[] = [];
@@ -53,6 +58,10 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
     const start = raw.start;
     const end = raw.end;
     const translatedText = raw.translated_text;
+    const emotion = raw.emotion === undefined ? "neutral" : raw.emotion;
+    const parlerCue = raw.parler_cue === undefined ? null : raw.parler_cue;
+    const chatterboxExaggeration = raw.chatterbox_exaggeration === undefined ? null : raw.chatterbox_exaggeration;
+    const chatterboxCfg = raw.chatterbox_cfg === undefined ? null : raw.chatterbox_cfg;
     if (typeof index !== "number"
       || !Number.isInteger(index)
       || index < 1
@@ -65,7 +74,13 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
       || !atMillisecondPrecision(start)
       || !atMillisecondPrecision(end)
       || typeof translatedText !== "string"
-      || !translatedText.trim()) {
+      || !translatedText.trim()
+      || typeof emotion !== "string"
+      || (parlerCue !== null && typeof parlerCue !== "string")
+      || (chatterboxExaggeration !== null && (typeof chatterboxExaggeration !== "number"
+        || !Number.isFinite(chatterboxExaggeration) || chatterboxExaggeration < 0.25 || chatterboxExaggeration > 1.5))
+      || (chatterboxCfg !== null && (typeof chatterboxCfg !== "number"
+        || !Number.isFinite(chatterboxCfg) || chatterboxCfg < 0.3 || chatterboxCfg > 0.8))) {
       throw new Error(`Segment ${position + 1} has an invalid index, timestamp, or Hindi translation.`);
     }
     if (index <= previousIndex) {
@@ -74,7 +89,10 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
     if (start < previousStart) {
       throw new Error("Segments must be ordered by start time.");
     }
-    if (Object.keys(raw).some((key) => !["index", "start", "end", "translated_text"].includes(key))) {
+    if (Object.keys(raw).some((key) => ![
+      "index", "start", "end", "translated_text", "emotion", "parler_cue",
+      "chatterbox_exaggeration", "chatterbox_cfg",
+    ].includes(key))) {
       throw new Error(`Segment ${position + 1} contains unsupported fields.`);
     }
     segments.push({
@@ -82,6 +100,10 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
       start: Math.round(start * 1000) / 1000,
       end: Math.round(end * 1000) / 1000,
       translated_text: translatedText.trim(),
+      emotion: emotion.trim() || "neutral",
+      parler_cue: typeof parlerCue === "string" ? parlerCue.trim() || null : null,
+      chatterbox_exaggeration: typeof chatterboxExaggeration === "number" ? chatterboxExaggeration : null,
+      chatterbox_cfg: typeof chatterboxCfg === "number" ? chatterboxCfg : null,
     });
     previousIndex = index;
     previousStart = start;
@@ -89,7 +111,7 @@ export function parseHindiDialogueImport(text: string): HindiDialogueImport {
 
   return {
     format: "hindi-dialogue-import",
-    version: 1,
+    version: value.version,
     language: "hi",
     timebase: "seconds",
     ...(typeof value.source === "string" ? { source: value.source } : {}),

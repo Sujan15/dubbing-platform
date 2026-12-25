@@ -49,6 +49,7 @@ class TTSEngine(str, Enum):
     XTTS = "xtts"
     INDICF5 = "indicf5"
     PARLER = "parler"
+    CHATTERBOX = "chatterbox"
 
 
 class SeparationFallback(str, Enum):
@@ -136,6 +137,7 @@ class Settings(BaseSettings):
     parler_model: str = "ai4bharat/indic-parler-tts"
     parler_revision: Optional[str] = None
     parler_python: Optional[str] = None
+    chatterbox_python: Optional[str] = None
     tts_isolated_worker_timeout: int = Field(900, ge=60)
     voice_library_dir: Optional[Path] = None
 
@@ -187,7 +189,7 @@ class Settings(BaseSettings):
             raise ValueError(f"SPEAKER_REFERENCE_SAMPLE_RATE must be one of {sorted(REFERENCE_SAMPLE_RATES)}")
         self.voice_library_dir = Path(self.voice_library_dir or self.data_dir / "voice_library").expanduser().resolve()
         engines = {e.strip().lower() for e in self.tts_engines_enabled.split(",") if e.strip()}
-        supported_engines = {TTSEngine.PARLER.value, TTSEngine.INDICF5.value}
+        supported_engines = {TTSEngine.PARLER.value, TTSEngine.INDICF5.value, TTSEngine.CHATTERBOX.value}
         retired_engines = engines & {TTSEngine.XTTS.value}
         engines -= retired_engines
         if retired_engines and not engines:

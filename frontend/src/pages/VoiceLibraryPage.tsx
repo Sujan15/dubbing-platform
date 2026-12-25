@@ -127,7 +127,8 @@ function VoiceCreateForm(props: {
   const [busy, setBusy] = useState(false);
   const engine = props.engines.find((item) => item.engine === props.selectedEngine);
   const promptRequired = !!engine?.capabilities.prompt_conditioned;
-  const referenceRequired = !!engine?.capabilities.needs_reference_transcript;
+  const referenceConditioned = !!engine?.capabilities.reference_conditioned;
+  const transcriptRequired = !!engine?.capabilities.needs_reference_transcript;
 
   return (
     <form
@@ -142,12 +143,24 @@ function VoiceCreateForm(props: {
             engine: props.selectedEngine,
             description: description.trim(),
             ...(promptRequired ? { voice_description_prompt: prompt.trim() } : {}),
-            ...(referenceRequired ? { reference_transcript: transcript.trim() } : {}),
+            ...(referenceConditioned && transcript.trim() ? { reference_transcript: transcript.trim() } : {}),
           });
-          props.onCreated();
-          if (referenceRequired && reference) {
-            await voiceApi.uploadReference(created.voice_id, reference, transcript.trim());
+          if (referenceConditioned && reference) {
+            try {
+              await voiceApi.uploadReference(created.voice_id, reference, transcript.trim());
+            } catch (uploadError) {
+              try {
+                await voiceApi.remove(created.voice_id);
+              } catch (cleanupError) {
+                props.onCreated();
+                throw new Error(
+                  `Reference upload failed: ${errorText(uploadError)}. Profile cleanup also failed for ${created.voice_id}: ${errorText(cleanupError)}`,
+                );
+              }
+              throw uploadError;
+            }
           }
+          props.onCreated();
           setName("");
           setDescription("");
           setPrompt("");
@@ -181,21 +194,26 @@ function VoiceCreateForm(props: {
           <textarea className="input" rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={2000} required />
         </label>
       )}
-      {referenceRequired && (
+      {referenceConditioned && (
         <>
           <label className="field">
-            <span>Reference transcript</span>
-            <textarea className="input" rows={2} value={transcript} onChange={(e) => setTranscript(e.target.value)} maxLength={4000} required />
+            <span>Reference transcript{transcriptRequired ? "" : " (optional)"}</span>
+            <textarea className="input" rows={2} value={transcript} onChange={(e) => setTranscript(e.target.value)} maxLength={4000} required={transcriptRequired} />
           </label>
           <label className="field">
-            <span>Reference audio</span>
-            <input className="input" type="file" accept=".wav,.mp3,.m4a,.flac,.ogg" onChange={(e) => setReference(e.target.files?.[0] ?? null)} />
+            <span>Reference audio{props.selectedEngine === "chatterbox" ? " (6–12s clean WAV)" : ""}</span>
+            <input className="input" type="file" accept={props.selectedEngine === "chatterbox" ? ".wav,audio/wav" : ".wav,.mp3,.m4a,.flac,.ogg"} onChange={(e) => setReference(e.target.files?.[0] ?? null)} required />
           </label>
-          {!reference && <p className="muted small">A reference audio file is needed before this profile can be auditioned.</p>}
+          {props.selectedEngine === "chatterbox" ? (
+            <p className="muted small">Attach a clean 6–12 second WAV voice sample here. The reference transcript is optional.</p>
+          ) : !reference ? (
+            <p className="muted small">A reference audio file is needed before this profile can be auditioned.</p>
+          ) : null}
         </>
       )}
       <Button variant="primary" type="submit" busy={busy}
-        disabled={!props.selectedEngine || !name.trim() || (promptRequired && !prompt.trim()) || (referenceRequired && (!reference || !transcript.trim()))}>
+        disabled={!props.selectedEngine || !name.trim() || (promptRequired && !prompt.trim()) ||
+          (referenceConditioned && (!reference || (transcriptRequired && !transcript.trim())))}>
         Create profile
       </Button>
     </form>

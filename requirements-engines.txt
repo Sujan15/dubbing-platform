@@ -15,6 +15,22 @@
 # The server spawns `python -m backend.services.tts.worker --engine parler` in that venv per job /
 # audition (backend/services/tts/isolated.py); the model is unloaded when the worker exits.
 # Pin PARLER_REVISION / INDICF5_REVISION to the commit hash you validated with the audition workflow.
+#
+# Optional Chatterbox setup: use a clean, isolated venv. Do not pass
+# --system-site-packages; the global torch stack can conflict with Chatterbox:
+#   py -3.11 -m venv .venv-chatterbox
+#   .venv-chatterbox\Scripts\python -m pip install --upgrade pip
+#   .venv-chatterbox\Scripts\python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+#   .venv-chatterbox\Scripts\python -m pip install conformer diffusers perth resemble-perth s3tokenizer omegaconf pyloudnorm librosa safetensors==0.5.3 "huggingface-hub>=1.3,<2" "transformers==5.2.0" "diffusers==0.29.0" "gradio==6.8.0" "pykakasi==2.3.0" spacy-pkuseg
+#   .venv-chatterbox\Scripts\python -m pip install --no-deps filelock==3.24.2
+#   .venv-chatterbox\Scripts\python -m pip install --no-deps chatterbox-tts==0.1.7
+# Enable it explicitly with TTS_ENGINES_ENABLED=parler,indicf5,chatterbox.
+# Set CHATTERBOX_PYTHON to <repo>\.venv-chatterbox\Scripts\python.exe in .env.
+# Windows CPU inference needs at least 6 GiB of available RAM plus pagefile commit. Close
+# background apps or increase the Windows pagefile if preflight reports insufficient memory.
+# CUDA inference requires a matching CUDA-enabled torch/torchaudio stack and a CUDA GPU; this
+# CPU-only setup does not install or modify CUDA packages. GPU workers (including Colab/Kaggle)
+# are recommended when Windows safetensors memory mapping or CPU memory is unreliable.
 
 numpy>=1.26,<2.0
 soundfile>=0.12.1

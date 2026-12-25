@@ -28,6 +28,43 @@ def test_import_validates_seconds_and_preserves_millisecond_precision():
     assert imported.segments[1].start == 3.08
 
 
+def test_import_accepts_other_integer_versions_and_segment_emotion_metadata():
+    payload = _payload()
+    payload["version"] = 2
+    payload["segments"] = [{
+        "index": 1,
+        "start": 1.0,
+        "end": 2.0,
+        "translated_text": "नमस्ते",
+        "emotion": "angry",
+        "parler_cue": "speaking with intensity",
+        "chatterbox_exaggeration": 1.1,
+        "chatterbox_cfg": 0.4,
+    }]
+
+    imported = HindiDialogueImport.model_validate(payload)
+    blocks, _, _, _ = apply_dialogue_import([], imported, 3.0)
+
+    assert imported.version == 2
+    assert blocks[0]["emotion"] == "angry"
+    assert blocks[0]["parler_cue"] == "speaking with intensity"
+    assert blocks[0]["chatterbox_exaggeration"] == 1.1
+    assert blocks[0]["chatterbox_cfg"] == 0.4
+
+
+def test_import_defaults_emotion_fields_and_rejects_out_of_range_chatterbox_values():
+    imported = HindiDialogueImport.model_validate(_payload())
+    assert imported.segments[0].emotion == "neutral"
+    assert imported.segments[0].parler_cue is None
+    assert imported.segments[0].chatterbox_exaggeration is None
+    assert imported.segments[0].chatterbox_cfg is None
+
+    payload = _payload()
+    payload["segments"][0]["chatterbox_exaggeration"] = 1.6
+    with pytest.raises(ValidationError):
+        HindiDialogueImport.model_validate(payload)
+
+
 @pytest.mark.parametrize(
     "update",
     [

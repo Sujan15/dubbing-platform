@@ -352,6 +352,40 @@ def test_call_reports_exit_code_and_complete_stderr_after_stdout_eof():
     assert "RuntimeError: native worker failure" in message
 
 
+def test_call_explains_chatterbox_windows_access_violation():
+    proxy = make_proxy(engine=TTSEngine.CHATTERBOX)
+    proxy._proc.returncode = 3221225477
+    proxy._stderr_tail.append("safetensors.torch.load_file")
+    proxy._stdout_queue.put(None)
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "synthesize"})
+
+    message = str(error.value)
+    assert "Windows access violation" in message
+    assert "safetensors memory-mapping crash" in message
+    assert "increase the Windows pagefile" in message
+
+
+def test_call_explains_chatterbox_memory_error_response():
+    proxy = make_proxy(engine=TTSEngine.CHATTERBOX)
+    proxy._stdout_queue.put(
+        isolated._PROTOCOL_PREFIX
+        + json.dumps({
+            "ok": False,
+            "error": "MemoryError: unable to allocate model weights",
+        })
+        + "\n"
+    )
+
+    with pytest.raises(TTSEngineError) as error:
+        proxy._call({"op": "synthesize"})
+
+    message = str(error.value)
+    assert "6 GiB" in message
+    assert "increase the Windows pagefile" in message
+
+
 def test_call_terminates_worker_that_stays_alive_after_stdout_eof():
     class ProcessThatStaysAlive(FakeProcess):
         def wait(self, timeout=None):

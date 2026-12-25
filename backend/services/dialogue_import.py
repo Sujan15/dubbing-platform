@@ -13,6 +13,10 @@ class ImportedDialogueSegment(BaseModel):
     start: float = Field(..., strict=True, ge=0)
     end: float = Field(..., strict=True, ge=0)
     translated_text: str = Field(..., min_length=1, max_length=10000)
+    emotion: str = "neutral"
+    parler_cue: Optional[str] = Field(None, max_length=1000)
+    chatterbox_exaggeration: Optional[float] = Field(None, ge=0.25, le=1.5)
+    chatterbox_cfg: Optional[float] = Field(None, ge=0.3, le=0.8)
 
     @field_validator("start", "end")
     @classmethod
@@ -46,7 +50,7 @@ class HindiDialogueImport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     format: Literal["hindi-dialogue-import"]
-    version: Literal[1]
+    version: int = Field(..., strict=True)
     language: Literal["hi"]
     timebase: Literal["seconds"]
     source: Optional[str] = Field(None, max_length=120)
@@ -92,6 +96,10 @@ def apply_dialogue_import(
             "end": segment.end,
             "speaker": "SPEAKER_00",
             "text": "",
+            "emotion": segment.emotion or "neutral",
+            "parler_cue": segment.parler_cue,
+            "chatterbox_exaggeration": segment.chatterbox_exaggeration,
+            "chatterbox_cfg": segment.chatterbox_cfg,
         })
         translations[segment_id] = segment.translated_text
         imported_ids.add(segment_id)

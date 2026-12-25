@@ -568,7 +568,7 @@ def test_cancel_and_retry(client, video, fake_models):
 
 
 def test_edited_translation_only_resynthesizes_that_line(settings, video, fake_models, tmp_path):
-    """Per-line TTS cache: changing one translation re-runs TTS for that line only."""
+    """Per-line TTS cache: changing text or emotion re-runs only the affected line."""
     pipe = pl.DubbingPipeline(settings)
     analysis = pipe.analyze(video, pl.JobOptions(mix_mode=pl.MixMode.DUB_ONLY), pl._Progress(lambda *a: None))
     requests = {
@@ -585,6 +585,9 @@ def test_edited_translation_only_resynthesizes_that_line(settings, video, fake_m
     plan.locked = {"seg_00001"}
     pipe.generate_reviewed(video, analysis.turns, plan, opts, tmp_path / "b", lambda *a: None)
     assert tp.FakeParler.calls == first + 1
+    plan.blocks[0]["emotion"] = "angry"
+    pipe.generate_reviewed(video, analysis.turns, plan, opts, tmp_path / "c", lambda *a: None)
+    assert tp.FakeParler.calls == first + 2
 
 
 def test_job_state_transitions_and_old_records(settings):

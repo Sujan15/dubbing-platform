@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { videoApi } from "../api";
-import type { Project, VideoUploadResponse } from "../api/types";
+import { videoApi, voiceApi } from "../api";
+import type { Project, VideoUploadResponse, VoiceProfile } from "../api/types";
 import Dashboard from "../pages/Dashboard";
 import JobPage from "../pages/JobPage";
 import ProjectPage from "../pages/ProjectPage";
@@ -140,7 +140,19 @@ describe("Project detail + upload", () => {
       expect.objectContaining({ mix_mode: "preserve_background" }),
       expect.any(Function),
       expect.any(Function),
-      expect.objectContaining(importJson),
+      expect.objectContaining({
+        ...importJson,
+        segments: [expect.objectContaining({
+          index: 1,
+          start: 0.5,
+          end: 1.5,
+          translated_text: "नमस्ते",
+          emotion: "neutral",
+          parler_cue: null,
+          chatterbox_exaggeration: null,
+          chatterbox_cfg: null,
+        })],
+      }),
     );
     expect(onUploaded).toHaveBeenCalledWith(uploaded);
   });
@@ -442,8 +454,8 @@ describe("Generation progress and result", () => {
 });
 
 describe("Voice and character libraries", () => {
-  const profile = (overrides: Record<string, unknown> = {}) => ({
-    voice_id: "v".repeat(32), voice_name: "Rohit", kind: "cast", engine: "parler", language: "hi",
+  const profile = (overrides: Partial<VoiceProfile> = {}) => ({
+    voice_id: "v".repeat(32), voice_name: "Rohit", kind: "cast" as const, engine: "parler", language: "hi",
     gender: "male", description: "Hindi dialogue", catalog_slot: null, reference_available: false,
     reference_transcript: null, reference_language: "hi", reference_duration_seconds: 0,
     reference_speech_seconds: 0, reference_sample_rate: null, reference_quality: [],
@@ -474,6 +486,43 @@ describe("Voice and character libraries", () => {
     await screen.findByLabelText("Rohit audition");
     await userEvent.click(screen.getByRole("button", { name: "Approve after audition" }));
     await waitFor(() => expect(calls.some((call) => call.method === "POST" && call.url.includes("/approval"))).toBe(true));
+  });
+
+  it("removes a newly created profile when its reference upload fails", async () => {
+    const voiceId = "c".repeat(32);
+    mockFetch({
+      "GET /api/v1/engines": () => ({
+        body: {
+          engines: [{
+            engine: "chatterbox", enabled: true, available: true, reason: "", model_id: "ResembleAI/chatterbox",
+            model_revision: null,
+            capabilities: { reference_conditioned: true, needs_reference_transcript: false, prompt_conditioned: false, supports_seed: true, supports_speed: false, languages: ["hi"] },
+            license: "MIT", commercial_use: null, legacy: false,
+          }],
+          enabled: ["chatterbox"], default_engine: "chatterbox", default_clone_engine: "chatterbox",
+        },
+      }),
+      "GET /api/v1/voice-library": () => ({ body: { voices: [], engines: [] } }),
+      "POST /api/v1/voice-library": () => ({ status: 201, body: profile({ voice_id: voiceId, engine: "chatterbox", kind: "clone" }) }),
+    });
+    const create = vi.spyOn(voiceApi, "create").mockResolvedValue(profile({ voice_id: voiceId, engine: "chatterbox", kind: "clone" }));
+    const upload = vi.spyOn(voiceApi, "uploadReference").mockRejectedValue(new Error("Reference audio needs at least 6 seconds of clean speech."));
+    const remove = vi.spyOn(voiceApi, "remove").mockResolvedValue(undefined);
+    at("/voices", <VoiceLibraryPage />, "/voices");
+
+    await userEvent.type(await screen.findByLabelText("Profile name"), "Temporary voice");
+    const referenceInput = screen.getByLabelText("Reference audio (6–12s clean WAV)") as HTMLInputElement;
+    await userEvent.upload(referenceInput, new File(["audio"], "reference.wav", { type: "audio/wav" }));
+    expect(referenceInput.files).toHaveLength(1);
+    const form = screen.getByRole("button", { name: "Create profile" }).closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form as HTMLFormElement);
+
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    expect(await screen.findByText("Reference audio needs at least 6 seconds of clean speech.")).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledWith(voiceId, expect.any(File), "");
+    expect(remove).toHaveBeenCalledWith(voiceId);
   });
 
   it("creates a character and assigns the selected approved profile", async () => {

@@ -142,6 +142,10 @@ export interface DraftSegment {
   translated_text: string;
   machine_translation: string;
   speaker_id: string;
+  emotion?: string;
+  parler_cue?: string | null;
+  chatterbox_exaggeration?: number | null;
+  chatterbox_cfg?: number | null;
   confidence: number | null;
   review_status: SegmentReviewStatus;
   warnings: string[];
@@ -205,6 +209,8 @@ export interface SegmentPatch {
   translated_text?: string;
   original_text?: string;
   speaker_id?: string;
+  parler_cue?: string | null;
+  chatterbox_exaggeration?: number | null;
   start?: number;
   end?: number;
   review_status?: SegmentReviewStatus;

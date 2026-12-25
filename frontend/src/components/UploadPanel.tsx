@@ -158,7 +158,7 @@ export default function UploadPanel({ project, meta, onUploaded }: Props) {
   const uploading = progress !== null;
   return (
     <div className="panel upload">
-      <Field label="Import Hindi Dialogue JSON" hint='Optional. Requires format "hindi-dialogue-import", version 1, language "hi", and timebase "seconds".'>
+      <Field label="Import Hindi Dialogue JSON" hint='Optional. Requires format "hindi-dialogue-import", an integer version, language "hi", and timebase "seconds".'>
         <input
           ref={dialogueFileRef}
           type="file"

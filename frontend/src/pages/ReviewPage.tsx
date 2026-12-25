@@ -506,6 +506,7 @@ const SegmentRow = forwardRef<HTMLDivElement, {
         <span className="muted small" title="Voice source of this speaker">
           {seg.voice_source ? VOICE_SOURCE_LABEL[seg.voice_source].split(" ")[0] : ""}
         </span>
+        <span className="muted small" aria-label="Emotion">{seg.emotion || "neutral"}</span>
         <select
           className={`input input-sm status-${seg.review_status}`}
           value={seg.review_status}
@@ -561,6 +562,21 @@ const SegmentRow = forwardRef<HTMLDivElement, {
         onChange={(e) => onChange({ translated_text: e.target.value })}
         aria-label="Hindi translation"
       />
+      {!readOnly && (
+        <div className="row gap-sm">
+          <label className="small">
+            Parler cue{" "}
+            <input className="input input-sm" value={seg.parler_cue ?? ""} maxLength={1000}
+              onChange={(e) => onChange({ parler_cue: e.target.value || null })} />
+          </label>
+          <label className="small">
+            Chatterbox exaggeration{" "}
+            <input className="input input-sm" type="number" min={0.25} max={1.5} step={0.05}
+              value={seg.chatterbox_exaggeration ?? ""}
+              onChange={(e) => onChange({ chatterbox_exaggeration: e.target.value ? Number(e.target.value) : null })} />
+          </label>
+        </div>
+      )}
       {seg.translated_text !== seg.machine_translation && (
         <div className="muted small">
           Machine: <span lang="hi" className="hindi-inline">{seg.machine_translation}</span>{" "}

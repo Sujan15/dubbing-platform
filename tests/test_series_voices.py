@@ -140,9 +140,11 @@ def test_default_tts_engines_are_parler_primary_and_indicf5_secondary(tmp_path):
 
 def test_engine_registry_status_and_gating(settings, fake_engines):
     status = {e["engine"]: e for e in tts.engine_status(settings)}
-    assert set(status) == {"parler", "indicf5"}
+    assert set(status) == {"parler", "indicf5", "chatterbox"}
     assert status["parler"]["capabilities"]["prompt_conditioned"] and not status["parler"]["capabilities"]["reference_conditioned"]
     assert status["indicf5"]["capabilities"]["needs_reference_transcript"]
+    assert status["chatterbox"]["capabilities"]["reference_conditioned"]
+    assert not status["chatterbox"]["capabilities"]["needs_reference_transcript"]
     off = Settings(_env_file=None, data_dir=settings.data_dir, tts_engines_enabled="indicf5")
     with pytest.raises(tts.EngineUnavailable):
         tts.load_engine(off, "cpu", TTSEngine.PARLER)

@@ -1,6 +1,7 @@
 .env
 .venv/
 .venv-engines/
+.venv-chatterbox/
 node_modules/
 data/models/
 data/work/
@@ -12,3 +13,9 @@ frontend/node_modules/
 frontend/dist/
 *.tsbuildinfo
 nul
+
+# Runtime-generated application data
+data/jobs/
+data/outputs/
+data/projects/
+data/upload_sessions/

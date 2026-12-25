@@ -24,6 +24,22 @@ describe("Hindi dialogue import parser", () => {
     ]);
   });
 
+  it("accepts any integer version and defaults optional emotion metadata", () => {
+    const parsed = parseHindiDialogueImport(JSON.stringify({
+      ...valid,
+      version: 2,
+      segments: [{ index: 1, start: 1, end: 2, translated_text: "नमस्ते" }],
+    }));
+
+    expect(parsed.version).toBe(2);
+    expect(parsed.segments[0]).toMatchObject({
+      emotion: "neutral",
+      parler_cue: null,
+      chatterbox_exaggeration: null,
+      chatterbox_cfg: null,
+    });
+  });
+
   it.each([
     [{ ...valid, timebase: "srt_timecode" }],
     { ...valid, segments: [{ index: 1, start: 1.0001, end: 2, translated_text: "नमस्ते" }] },

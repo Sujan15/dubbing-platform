@@ -236,6 +236,39 @@ _PROCESS_TERMINATE_TIMEOUT = 5
 _PROCESS_FINAL_WAIT_TIMEOUT = 5
 
 
+def _worker_failure_guidance(
+    engine: TTSEngine,
+    diagnostics: str,
+    exit_code: Optional[int] = None,
+) -> str:
+    """Translate common Chatterbox CPU worker failures into user-facing guidance."""
+
+    if engine != TTSEngine.CHATTERBOX:
+        return ""
+
+    if exit_code is not None and (exit_code & 0xFFFFFFFF) == 0xC0000005:
+        return (
+            "Chatterbox crashed with a Windows access violation. CPU loading can "
+            "trigger a safetensors memory-mapping crash or memory exhaustion. "
+            "Close background apps, increase the Windows pagefile, or run the "
+            "worker on a CUDA GPU (for example, Colab or Kaggle)."
+        )
+
+    lowered = diagnostics.lower()
+    if (
+        "memoryerror" in lowered
+        or "out of memory" in lowered
+        or "pyo3_runtime.panicexception" in lowered
+    ):
+        return (
+            "Chatterbox ran out of memory. CPU inference needs at least 6 GiB of "
+            "available RAM plus pagefile commit. Close background apps, increase "
+            "the Windows pagefile, or run the worker on a CUDA GPU "
+            "(for example, Colab or Kaggle)."
+        )
+    return ""
+
+
 def _redact_worker_output(
     text: str,
     settings: Optional[Settings] = None,
@@ -635,6 +668,13 @@ class IsolatedEngine(BaseTTSEngine):
         self._join_worker_readers()
         exit_code = proc.poll() if proc.poll() is not None else exit_code
         details = self._worker_diagnostics()
+        guidance = _worker_failure_guidance(
+            self.engine,
+            details,
+            exit_code,
+        )
+        if guidance:
+            details = f"{details}\n{guidance}" if details else guidance
         suffix = f"\n{details}" if details else ""
 
         return TTSEngineError(
@@ -899,6 +939,13 @@ class IsolatedEngine(BaseTTSEngine):
                         )
 
                     details = self._worker_diagnostics(traceback_text)
+                    guidance = _worker_failure_guidance(
+                        self.engine,
+                        f"{error}\n{traceback_text or ''}\n{details}",
+                        proc.poll(),
+                    )
+                    if guidance:
+                        details = f"{details}\n{guidance}" if details else guidance
                     suffix = f"\n{details}" if details else ""
 
                     raise TTSEngineError(
@@ -1113,26 +1160,13 @@ def serve(
 
             settings.apply_runtime_environment()
 
-            model_setting = (
-                "parler_model"
-                if engine == TTSEngine.PARLER
-                else "indicf5_model"
-            )
-            revision_setting = (
-                "parler_revision"
-                if engine == TTSEngine.PARLER
-                else "indicf5_revision"
-            )
-            model_id = getattr(
-                settings,
-                model_setting,
-                "unknown",
-            )
-            model_revision = getattr(
-                settings,
-                revision_setting,
-                None,
-            )
+            model_settings = {
+                TTSEngine.PARLER: ("parler_model", "parler_revision"),
+                TTSEngine.INDICF5: ("indicf5_model", "indicf5_revision"),
+            }
+            model_setting, revision_setting = model_settings.get(engine, (None, None))
+            model_id = getattr(settings, model_setting, "unknown") if model_setting else "ResembleAI/chatterbox"
+            model_revision = getattr(settings, revision_setting, None) if revision_setting else None
 
             log.info(
                 "Initializing isolated TTS worker: script=%s python=%s "
