@@ -129,7 +129,7 @@ CATALOG_SLOTS: list[dict] = [
     },
 ]
 DEFAULT_IMPORTED_DIALOGUE_VOICE_SLOT = "HIN_MALE_HERO_01"
-DEFAULT_AUDITION_TEXT = "नमस्ते, मेरा नाम अर्जुन है। आज हम एक नई कहानी की शुरुआत करने जा रहे हैं !"
+DEFAULT_AUDITION_TEXT = "महान उजाड़ भूमि में कई ऐसे राज़ छिपे हैं, जिन्हें आज तक कोई नहीं जान पाया। लेकिन याद रखना, जब तक यह प्राचीन शक्ति हमारे साथ है, कोई भी हमारा रास्ता रोकने की हिम्मत नहीं कर सकता!"
 
 
 class VoicePreview(BaseModel):
